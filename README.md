@@ -1,6 +1,6 @@
-# Fokus Belajar
+# PomoDev
 
-Plugin [Dux](https://github.com/duxlabs-dev) (Wayland, dites di niri): timer Pomodoro di bar yang mencatat menit belajar per topik dan menampilkannya seperti grafik kontribusi GitHub.
+**Fokus Belajar**, plugin [Dux](https://github.com/duxlabs-dev) (Wayland, dites di niri): timer Pomodoro di bar yang mencatat menit belajar per topik dan menampilkannya seperti grafik kontribusi GitHub.
 
 - Sesi yang berhenti di tengah tetap tercatat, waktu laptop tidur tidak.
 - Heatmap 20 minggu, target harian, streak, dan total per topik.
