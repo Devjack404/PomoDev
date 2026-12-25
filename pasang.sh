@@ -12,6 +12,6 @@ taut() {
   echo "$2 -> $1"
 }
 
-taut "$repo" "${XDG_CONFIG_HOME:-$HOME/.config}/dms/plugins/fokusBelajar"
-taut "$repo/bin/fokus" "$HOME/.local/bin/fokus"
-echo "Lanjut: Dux Settings > Plugins, aktifkan Fokus Belajar, lalu tambahkan ke bar."
+taut "$repo" "${XDG_CONFIG_HOME:-$HOME/.config}/dms/plugins/pomoDev"
+taut "$repo/bin/pomodev" "$HOME/.local/bin/pomodev"
+echo "Lanjut: Dux Settings > Plugins, aktifkan PomoDev, lalu tambahkan ke bar."

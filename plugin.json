@@ -1,6 +1,6 @@
 {
-  "id": "fokusBelajar",
-  "name": "Fokus Belajar",
+  "id": "pomoDev",
+  "name": "PomoDev",
   "description": "Timer Pomodoro yang mencatat menit belajar per topik, dengan heatmap ala GitHub",
   "version": "0.1.0",
   "author": "Devjack404",

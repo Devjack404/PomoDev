@@ -1,55 +1,62 @@
 # PomoDev
 
-**Fokus Belajar**, plugin [Dux](https://github.com/duxlabs-dev) (Wayland, dites di niri): timer Pomodoro di bar yang mencatat menit belajar per topik dan menampilkannya seperti grafik kontribusi GitHub.
+Plugin [Dux](https://github.com/duxlabs-dev) (Wayland, dites di niri): timer Pomodoro di bar yang mencatat menit belajar per topik dan menampilkannya seperti grafik kontribusi GitHub.
 
 - Sesi yang berhenti di tengah tetap tercatat, waktu laptop tidur tidak.
 - Heatmap 20 minggu, target harian, streak, dan total per topik.
 - Riwayat berupa file teks di komputermu sendiri, tanpa internet.
 
 ## Pasang
-Butuh Dux 2.0+, Python 3, dan `libnotify`.
+Butuh Dux 2.0+, Python 3, dan `libnotify`. Untuk kartu bagikan: ImageMagick 7, font JetBrains Mono, dan `wl-clipboard`.
 
 ```bash
 ./pasang.sh
 ```
 
-Lalu buka Dux Settings > Plugins, aktifkan **Fokus Belajar**, dan tambahkan ke bar.
+Lalu buka Dux Settings > Plugins, aktifkan **PomoDev**, dan tambahkan ke bar.
 
 ## Pakai
 | Aksi | Hasil |
 |---|---|
 | Klik kiri di bar | Buka panel |
 | Klik kanan di bar | Mulai, jeda, atau lanjut. Kalau materi belum diisi, panel terbuka |
+| Ikon bagikan di panel | Buat kartu 1080x1920 minggu ini untuk status media sosial |
 | Ikon pengaturan di panel | Atur durasi fokus, istirahat, dan target harian per menit |
 
-Materi wajib diisi sebelum mulai, dan dikosongkan lagi setelah sesi tercatat. Materi yang pernah dipakai tersimpan sebagai pilihan cepat.
+Materi wajib diisi sebelum mulai, dan dikosongkan lagi setelah sesi tercatat. Materi yang pernah dipakai tersimpan sebagai pilihan cepat, yang terakhir paling depan. Saat panel terbuka tanpa timer, langsung ketik materi lalu Enter untuk mulai.
+
+Saat waktu habis ada suara pendek, juga ketika mode Jangan Ganggu aktif. Bisa dimatikan di pengaturan panel.
 
 Lewat terminal:
 
 ```bash
-fokus                          # status
-fokus mulai "Basis Data"
-fokus jeda | fokus selesai
-fokus grafik                   # heatmap di terminal
-fokus catat 45 --topik Inggris # belajar tanpa timer
-fokus batal-terakhir           # salah catat
-fokus hapus-topik "Basis Data" # riwayatnya tetap ada
-fokus hapus-semua-topik
-fokus atur fokus_menit 37
-fokus ekspor belajar.csv
+pomodev                          # status
+pomodev mulai "Basis Data"
+pomodev jeda | pomodev selesai
+pomodev grafik                   # heatmap di terminal
+pomodev catat 45 --topik Inggris # belajar tanpa timer
+pomodev batal-terakhir           # salah catat
+pomodev hapus-topik "Basis Data" # riwayatnya tetap ada
+pomodev hapus-semua-topik
+pomodev atur fokus_menit 37
+pomodev ekspor belajar.csv
+pomodev bagikan                  # kartu minggu ini
 ```
 
 Shortcut niri:
 
 ```kdl
-Mod+Alt+F { spawn "dms" "ipc" "call" "fokusBelajar" "toggle"; }
+Mod+Alt+P { spawn "dms" "ipc" "call" "widget" "toggle" "pomoDev"; } // buka panel, ketik materi, Enter
 ```
 
+## Kartu bagikan
+Kartu berisi total minggu ini, streak, kotak harian, dan maksimal 5 materi; selebihnya digabung jadi "Lainnya". Nama materi bisa disembunyikan. Hasilnya disimpan di `Pictures/PomoDev/` dan disalin ke clipboard. PomoDev tidak mengunggah apa pun.
+
 ## Data
-Riwayat ada di `~/.local/share/fokus-belajar/sesi/`, dengan cadangan harian 14 terakhir di sebelahnya. Data ini tidak pernah masuk repo. Cadangan itu masih di disk yang sama, jadi atur juga salinan ke folder yang disinkronkan:
+Riwayat ada di `~/.local/share/pomodev/sesi/`, dengan cadangan harian 14 terakhir di sebelahnya. Data ini tidak pernah masuk repo. Cadangan itu masih di disk yang sama, jadi atur juga salinan ke folder yang disinkronkan:
 
 ```bash
-fokus atur salinan_ke ~/Documents/obsidian_Vault/Life/Fokus
+pomodev atur salinan_ke ~/Documents/obsidian_Vault/Life/Fokus
 ```
 
 Memulihkan cadangan: salin file dari `cadangan/<tanggal>/` ke `sesi/`.

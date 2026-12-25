@@ -6,12 +6,12 @@ import qs.Widgets
 import "./panel"
 import "./maskot"
 import "./bersama"
-import "./atur"
+import "./setelan"
 
 PluginComponent {
     id: root
 
-    layerNamespacePlugin: "fokus-belajar"
+    layerNamespacePlugin: "pomodev"
 
     readonly property var info: globalData.value
     readonly property bool aktif: !!info && info.fase !== "diam"
@@ -36,11 +36,22 @@ PluginComponent {
     property bool rayakan: false
     property var infoLama: null
 
+    // Kartu mingguan terakhir yang dibuat, untuk pratinjau di panel.
+    property string kartu: ""
+    property bool tersalin: false
+    property bool membuatKartu: false
+
     onInfoChanged: {
         kini = Date.now();
         if (info && infoLama && info.fase !== infoLama.fase)
             rayakan = infoLama.fase === "fokus" && info.fase === "istirahat";
         infoLama = info;
+        if (info?.kartu) {
+            kartu = ""; // nama filenya sama sepanjang minggu, jadi paksa muat ulang
+            kartu = info.kartu;
+            tersalin = info.tersalin;
+            membuatKartu = false;
+        }
     }
 
     PluginGlobalVar {
@@ -117,18 +128,39 @@ PluginComponent {
         PopoutComponent {
             id: panel
 
-            property bool aturTerbuka: false
+            property string halaman: "" // "", "atur", atau "bagikan"
+            readonly property bool aturTerbuka: halaman === "atur"
+            readonly property bool bagikanTerbuka: halaman === "bagikan"
 
-            headerText: "Fokus Belajar"
+            headerText: "PomoDev"
             headerActions: Component {
-                DActionButton {
-                    iconName: panel.aturTerbuka ? "close" : "tune"
-                    iconColor: Theme.surfaceText
-                    buttonSize: 36
-                    onClicked: panel.aturTerbuka = !panel.aturTerbuka
+                Row {
+                    DActionButton {
+                        iconName: panel.bagikanTerbuka ? "close" : "share"
+                        iconColor: Theme.surfaceText
+                        buttonSize: 36
+                        onClicked: panel.halaman = panel.bagikanTerbuka ? "" : "bagikan"
+                    }
+
+                    DActionButton {
+                        iconName: panel.aturTerbuka ? "close" : "tune"
+                        iconColor: Theme.surfaceText
+                        buttonSize: 36
+                        onClicked: panel.halaman = panel.aturTerbuka ? "" : "atur"
+                    }
                 }
             }
             Component.onCompleted: inti.jalankan(["detak"])
+
+            // Begitu panel terbuka tanpa timer, materi bisa langsung diketik.
+            readonly property bool terlihat: parentPopout?.shouldBeVisible ?? false
+            onTerlihatChanged: if (terlihat) siapKetik.restart()
+
+            Timer {
+                id: siapKetik
+                interval: 100 // sesudah Dux mengambil fokus untuk panelnya
+                onTriggered: if (!root.aktif && !panel.halaman) topikBaru.forceActiveFocus()
+            }
 
             Column {
                 width: parent.width
@@ -221,22 +253,132 @@ PluginComponent {
                     onUbah: (kunci, nilai) => inti.jalankan(["atur", kunci, nilai])
                 }
 
+                // --- Kartu mingguan untuk status ---
+                Row {
+                    width: parent.width
+                    visible: panel.bagikanTerbuka
+                    spacing: Theme.spacingM
+
+                    Rectangle {
+                        id: pratinjau
+                        width: 162
+                        height: 288
+                        radius: 8
+                        color: Theme.surfaceContainerHighest
+
+                        Image {
+                            anchors.fill: parent
+                            source: root.kartu ? "file://" + root.kartu.split("/").map(encodeURIComponent).join("/") : ""
+                            sourceSize.width: 324
+                            cache: false
+                            asynchronous: true
+                            fillMode: Image.PreserveAspectFit
+                        }
+
+                        StyledText {
+                            anchors.centerIn: parent
+                            visible: !root.kartu
+                            text: "Belum ada kartu"
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: Theme.surfaceVariantText
+                        }
+                    }
+
+                    Column {
+                        width: parent.width - pratinjau.width - parent.spacing
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Theme.spacingM
+
+                        StyledText {
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                            text: "Kartu minggu ini untuk status"
+                            font.pixelSize: Theme.fontSizeMedium
+                            font.weight: Font.Medium
+                            color: Theme.surfaceText
+                        }
+
+                        Item {
+                            width: parent.width
+                            height: 36
+
+                            StyledText {
+                                anchors.left: parent.left
+                                anchors.right: tombolSembunyi.left
+                                anchors.rightMargin: Theme.spacingS
+                                anchors.verticalCenter: parent.verticalCenter
+                                wrapMode: Text.WordWrap
+                                text: "Sembunyikan nama materi"
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.surfaceText
+                            }
+
+                            DToggle {
+                                id: tombolSembunyi
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                hideText: true
+                                checked: root.info?.config.sembunyikan_materi ?? false
+                                onToggled: v => {
+                                    root.kartu = ""; // pratinjau lama tidak berlaku lagi
+                                    inti.jalankan(["atur", "sembunyikan_materi", v ? "ya" : "tidak"]);
+                                }
+                            }
+                        }
+
+                        DButton {
+                            text: root.membuatKartu ? "Membuat..." : root.kartu ? "Buat ulang" : "Buat kartu"
+                            iconName: "image"
+                            enabled: !root.membuatKartu
+                            onClicked: {
+                                root.membuatKartu = true;
+                                inti.jalankan(["bagikan"]);
+                            }
+                        }
+
+                        DButton {
+                            visible: !!root.kartu
+                            variant: "tonal"
+                            text: "Buka folder"
+                            iconName: "folder_open"
+                            onClicked: Qt.openUrlExternally("file://" + root.kartu.substring(0, root.kartu.lastIndexOf("/")))
+                        }
+
+                        StyledText {
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                            visible: !!root.kartu
+                            text: root.tersalin ? "Tersimpan dan tersalin. Cek isinya sebelum diunggah." : "Tersimpan. Cek isinya sebelum diunggah."
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: Theme.surfaceVariantText
+                        }
+
+                        // Kalau gagal, pesannya muncul sebagai toast dan tombolnya aktif lagi.
+                        Timer {
+                            interval: 10000
+                            running: root.membuatKartu
+                            onTriggered: root.membuatKartu = false
+                        }
+                    }
+                }
+
                 // --- Materi: isi dulu, atau pilih yang pernah dipakai ---
                 DTextField {
                     id: topikBaru
+                    visible: !panel.bagikanTerbuka
                     width: parent.width
-                    placeholderText: "Mau belajar apa? Ketik lalu Enter"
+                    placeholderText: !root.aktif ? "Mau belajar apa? Enter untuk mulai" : root.info.fase === "fokus" ? "Ganti materi, lalu Enter" : "Materi berikutnya, lalu Enter"
                     maximumLength: 40
                     onAccepted: {
                         if (text.trim())
-                            inti.jalankan(["topik", "--", text.trim()]);
+                            inti.jalankan([root.aktif ? "topik" : "mulai", "--", text.trim()]);
                         text = "";
                     }
                 }
 
                 Flow {
                     width: parent.width
-                    visible: !!root.info && root.info.config.topik.length > 0
+                    visible: !panel.bagikanTerbuka && !!root.info && root.info.config.topik.length > 0
                     spacing: Theme.spacingXS
 
                     Repeater {
@@ -329,7 +471,7 @@ PluginComponent {
                 // --- Angka ---
                 Row {
                     width: parent.width
-                    visible: !panel.aturTerbuka
+                    visible: !panel.halaman
 
                     Repeater {
                         model: !root.info ? [] : [
@@ -361,7 +503,7 @@ PluginComponent {
                 }
 
                 Heatmap {
-                    visible: !panel.aturTerbuka
+                    visible: !panel.halaman
                     anchors.horizontalCenter: parent.horizontalCenter
                     minggu: root.info ? root.info.heatmap : []
                     bulan: root.info?.bulan ?? []
@@ -370,7 +512,7 @@ PluginComponent {
 
                 StyledText {
                     width: parent.width
-                    visible: text !== "" && !panel.aturTerbuka
+                    visible: text !== "" && !panel.halaman
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     text: root.info && root.info.topik_30hari.length ? "30 hari: " + root.info.topik_30hari.map(t => t.nama + " " + root.durasi(t.detik)).join(" · ") : ""

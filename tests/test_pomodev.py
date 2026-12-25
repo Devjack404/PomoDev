@@ -1,10 +1,11 @@
 """Jalankan: python3 -m unittest discover -s tests"""
+from unittest import mock
 import importlib.machinery, importlib.util, json, os, signal, subprocess, sys, tempfile, time, unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-BIN = Path(__file__).resolve().parent.parent / "bin" / "fokus"
+BIN = Path(__file__).resolve().parent.parent / "bin" / "pomodev"
 loader = importlib.machinery.SourceFileLoader("fokus", str(BIN))
 fokus = importlib.util.module_from_spec(importlib.util.spec_from_loader("fokus", loader))
 loader.exec_module(fokus)
@@ -36,8 +37,8 @@ class Dasar(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.env = {f"FOKUS_{n}_DIR": f"{self.tmp.name}/{n.lower()}" for n in ("DATA", "STATE", "CONFIG")}
-        self.env["FOKUS_TANPA_NOTIF"] = "1"
+        self.env = {f"POMODEV_{n}_DIR": f"{self.tmp.name}/{n.lower()}" for n in ("DATA", "STATE", "CONFIG")}
+        self.env["POMODEV_TANPA_NOTIF"] = "1"
         os.environ.update(self.env)
         self.f = Palsu()
 
@@ -119,8 +120,8 @@ class Data(Dasar):
     def test_salinan_luar(self):
         self.f.atur("salinan_ke", self.tmp.name + "/vault"); self.f.catat_manual(90, "TypeScript", None)
         v = Path(self.tmp.name) / "vault"
-        self.assertTrue((v / "fokus-belajar-2026.jsonl").exists())
-        self.assertIn("| TypeScript | 1j 30m |", (v / "Fokus Belajar.md").read_text())
+        self.assertTrue((v / "pomodev-2026.jsonl").exists())
+        self.assertIn("| TypeScript | 1j 30m |", (v / "PomoDev.md").read_text())
 
     def test_salinan_luar_gagal_tidak_menghilangkan_sesi(self):
         c = self.f.cfg(); c["salinan_ke"] = "/tidak/ada/folder"; self.f.simpan_cfg(c)
@@ -216,6 +217,68 @@ class WajibMateri(Dasar):
         self.assertEqual(self.f.aktif()["target"], 37 * 60)
 
 
+class Kenyamanan(Dasar):
+    def test_materi_terakhir_dipakai_paling_depan(self):
+        for t in "ABC": self.f.pilih_topik(t)
+        self.assertEqual(self.f.cfg()["topik"], ["A", "B", "C"])
+        self.f.mulai("C")
+        self.assertEqual(self.f.cfg()["topik"], ["C", "A", "B"])
+
+    def test_bunyi_di_akhir_fokus_dan_istirahat(self):
+        self.f.notif_aktif = True
+        with mock.patch.object(fokus.subprocess, "run"), mock.patch.object(fokus.subprocess, "Popen") as p:
+            nada = lambda: [Path(c.args[0][-1]).stem for c in p.call_args_list]
+            self.f.mulai("A"); self.f.maju(1500); self.f.segarkan(); self.assertEqual(nada(), ["complete"])
+            self.f.maju(300); self.f.segarkan(); self.assertEqual(nada(), ["complete", "bell"])
+            self.f.atur("suara", "tidak"); self.f.mulai("A"); self.f.maju(1500); self.f.segarkan()
+            self.assertEqual(len(nada()), 2)
+
+    def test_pemutar_suara_tidak_ada(self):
+        self.f.notif_aktif = True
+        with mock.patch.object(fokus.subprocess, "run"), mock.patch.object(fokus.subprocess, "Popen", side_effect=FileNotFoundError):
+            self.f.mulai("A"); self.f.maju(1500); self.f.segarkan()
+        self.assertEqual(len(self.sesi()), 1)
+
+
+class Kartu(Dasar):
+    def setUp(self):
+        super().setUp()
+        sys.path.insert(0, str(BIN.parent))
+        import kartu
+        self.k = kartu
+        os.environ["POMODEV_GAMBAR_DIR"] = self.tmp.name + "/gambar"
+        self.addCleanup(os.environ.pop, "POMODEV_GAMBAR_DIR", None)
+
+    def test_materi_banyak_digabung_tanpa_kehilangan_waktu(self):
+        m = {f"M{i}": 600 * (i + 1) for i in range(9)}
+        h = self.k.pilih_materi(m, False)
+        self.assertEqual((len(h), h[0][0], h[-1][0]), (5, "M8", "Lainnya"))
+        self.assertEqual(sum(d for _, d in h), sum(m.values()))
+        self.assertEqual(len(self.k.pilih_materi(dict(list(m.items())[:5]), False)), 5)
+
+    def test_nama_disembunyikan(self):
+        self.assertEqual(self.k.pilih_materi({"Rahasia": 60, "Lain": 120}, True), [("Materi 1", 120), ("Materi 2", 60)])
+
+    def test_nama_panjang_dan_emoji(self):
+        self.assertEqual(self.k.rapikan("A" * 40, 10), "A" * 9 + "…")
+        self.assertEqual(self.k.rapikan("Belajar 🐋 JOIN", 30), "Belajar JOIN")
+        self.assertLessEqual(self.k.lebar(self.k.rapikan("日本語の勉強をする", 10)), 10)
+
+    def test_rentang_lintas_bulan_dan_tahun(self):
+        d = datetime(2026, 12, 28).date()
+        self.assertEqual(self.k.rentang(d, fokus.BULAN), "28 Des-3 Jan 2027")
+        self.assertEqual(self.k.rentang(d - timedelta(days=7), fokus.BULAN), "21-27 Des 2026")
+
+    def test_minggu_kosong_ditolak(self):
+        with self.assertRaises(fokus.Galat): self.f.data_minggu()
+
+    def test_kartu_jadi_dengan_nama_aneh(self):
+        for t in ("100% @x", "@/etc/hostname", "a\\nb '\"", "-draw"): self.f.catat_manual(30, t, None)
+        path, tersalin = self.f.bagikan(self.f.data_minggu())
+        ukuran = subprocess.run(["magick", "identify", "-format", "%m %w %h", path], capture_output=True, text=True).stdout
+        self.assertEqual((ukuran, tersalin, len(os.listdir(Path(path).parent))), ("PNG 1080 1920", False, 1))
+
+
 class Proses(Dasar):
     """Memakai program sungguhan."""
     def jalankan(self, *a):
@@ -223,7 +286,7 @@ class Proses(Dasar):
 
     def test_dua_monitor_bersamaan_mencatat_sekali(self):
         self.jalankan("mulai", "A")
-        p = Path(self.env["FOKUS_STATE_DIR"]) / "aktif.json"
+        p = Path(self.env["POMODEV_STATE_DIR"]) / "aktif.json"
         s = json.loads(p.read_text()); s["mono"] -= 1500; p.write_text(json.dumps(s))
         ps = [subprocess.Popen([sys.executable, str(BIN), "detak"], stdout=subprocess.DEVNULL) for _ in range(8)]
         self.assertEqual([x.wait() for x in ps], [0] * 8)

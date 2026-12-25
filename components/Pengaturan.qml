@@ -5,10 +5,10 @@ import qs.Modules.Settings.Widgets
 import qs.Services
 import "./bersama"
 
-// Nilai disimpan oleh bin/fokus di ~/.config/fokus-belajar, bukan di pengaturan Dux.
+// Nilai disimpan oleh bin/pomodev di ~/.config/pomodev, bukan di pengaturan Dux.
 PluginSettings {
     id: root
-    pluginId: "fokusBelajar"
+    pluginId: "pomoDev"
 
     property var cfg: PluginService.getGlobalVar(pluginId, "data", null)?.config ?? null
 
@@ -71,6 +71,13 @@ PluginSettings {
             text: "Mulai istirahat otomatis"
             checked: root.cfg?.istirahat_otomatis ?? true
             onToggled: v => inti.jalankan(["atur", "istirahat_otomatis", v ? "ya" : "tidak"])
+        }
+
+        SettingsToggleRow {
+            text: "Suara saat waktu habis"
+            description: "Tetap berbunyi walau mode Jangan Ganggu aktif"
+            checked: root.cfg?.suara ?? true
+            onToggled: v => inti.jalankan(["atur", "suara", v ? "ya" : "tidak"])
         }
 
         SettingsTextFieldRow {

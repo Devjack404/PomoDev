@@ -54,7 +54,7 @@ PluginComponent {
     }
 
     IpcHandler {
-        target: "fokusBelajar"
+        target: "pomoDev"
 
         function toggle(): string {
             inti.jalankan(["toggle"]);

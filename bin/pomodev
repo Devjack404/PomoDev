@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fokus Belajar: timer Pomodoro dan pencatat waktu belajar."""
+"""PomoDev: timer Pomodoro dan pencatat waktu belajar."""
 import argparse, csv, fcntl, json, os, shutil, subprocess, sys, time, uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
@@ -8,7 +8,7 @@ from pathlib import Path
 BAWAAN = {
     "fokus_menit": 25, "istirahat_menit": 5, "istirahat_panjang_menit": 15,
     "istirahat_otomatis": True, "target_harian_menit": 120,
-    "topik": [], "topik_aktif": "", "salinan_ke": "",
+    "suara": True, "sembunyikan_materi": False, "topik": [], "topik_aktif": "", "salinan_ke": "",
 }
 BATAS = {"fokus_menit": (1, 180), "istirahat_menit": (1, 60),
          "istirahat_panjang_menit": (1, 120), "target_harian_menit": (5, 960)}
@@ -23,7 +23,20 @@ class Galat(Exception):
 
 def dasar(env, xdg, bawaan):
     khusus = os.environ.get(env)
-    return Path(khusus) if khusus else Path(os.environ.get(xdg) or Path.home() / bawaan) / "fokus-belajar"
+    return Path(khusus) if khusus else Path(os.environ.get(xdg) or Path.home() / bawaan) / "pomodev"
+
+
+SUARA = "/usr/share/sounds/freedesktop/stereo"
+
+
+def folder_gambar():
+    if khusus := os.environ.get("POMODEV_GAMBAR_DIR"):
+        return Path(khusus)
+    try:
+        p = subprocess.run(["xdg-user-dir", "PICTURES"], capture_output=True, text=True, timeout=3).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        p = ""
+    return Path(p or Path.home() / "Pictures") / "PomoDev"
 
 
 def tulis_atomik(path, teks):
@@ -58,12 +71,12 @@ def durasi(detik):
 
 class Fokus:
     def __init__(self, notif=True):
-        self.data = dasar("FOKUS_DATA_DIR", "XDG_DATA_HOME", ".local/share")
-        self.state = dasar("FOKUS_STATE_DIR", "XDG_STATE_HOME", ".local/state")
-        self.config = dasar("FOKUS_CONFIG_DIR", "XDG_CONFIG_HOME", ".config")
+        self.data = dasar("POMODEV_DATA_DIR", "XDG_DATA_HOME", ".local/share")
+        self.state = dasar("POMODEV_STATE_DIR", "XDG_STATE_HOME", ".local/state")
+        self.config = dasar("POMODEV_CONFIG_DIR", "XDG_CONFIG_HOME", ".config")
         self.f_aktif = self.state / "aktif.json"
         self.f_config = self.config / "config.json"
-        self.notif_aktif = notif and not os.environ.get("FOKUS_TANPA_NOTIF")
+        self.notif_aktif = notif and not os.environ.get("POMODEV_TANPA_NOTIF")
 
     # --- waktu, dipisah supaya bisa dites ---
     def mono(self):
@@ -180,8 +193,8 @@ class Fokus:
                     raise OSError(f"{tujuan.parent} tidak ada")
                 tujuan.mkdir(exist_ok=True)
                 for p in asal:
-                    tulis_atomik(tujuan / f"fokus-belajar-{p.name}", p.read_text(encoding="utf-8", errors="replace"))
-                tulis_atomik(tujuan / "Fokus Belajar.md", self.markdown())
+                    tulis_atomik(tujuan / f"pomodev-{p.name}", p.read_text(encoding="utf-8", errors="replace"))
+                tulis_atomik(tujuan / "PomoDev.md", self.markdown())
             except OSError as e:
                 pesan.append(f"salinan luar gagal: {e}")
         for p in pesan:
@@ -195,7 +208,7 @@ class Fokus:
             b = bulan.setdefault(r["tanggal"][:7], {})
             b[r["topik"]] = b.get(r["topik"], 0) + r["detik"]
         out = ["---", "tags: [belajar, fokus]", f"diperbarui: {self.kini().date()}", "---", "",
-               "# Fokus Belajar", "", "Dibuat otomatis, jangan diedit di sini.", ""]
+               "# PomoDev", "", "Dibuat otomatis, jangan diedit di sini.", ""]
         for k in sorted(bulan, reverse=True):
             th, bl = k.split("-")
             out += [f"## {BULAN[int(bl) - 1]} {th} ({durasi(sum(bulan[k].values()))})", "",
@@ -208,9 +221,19 @@ class Fokus:
     def notif(self, judul, isi):
         if self.notif_aktif:
             try:
-                subprocess.run(["notify-send", "-a", "Fokus Belajar", "-i", "clock", judul, isi],
+                subprocess.run(["notify-send", "-a", "PomoDev", "-i", "clock", judul, isi],
                                timeout=3, stderr=subprocess.DEVNULL)
             except (OSError, subprocess.SubprocessError):
+                pass
+
+    def bunyi(self, nama):
+        """Diputar langsung, jadi tetap terdengar saat notifikasi dibungkam."""
+        if self.notif_aktif and self.cfg()["suara"]:
+            try:
+                subprocess.Popen(["pw-play", "--media-role", "Notification", f"{SUARA}/{nama}.oga"],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+            except OSError:
                 pass
 
     def buat(self, fase, menit, topik=""):
@@ -246,6 +269,7 @@ class Fokus:
             return s
         if s["fase"] == "istirahat":
             self.simpan_aktif(None)
+            self.bunyi("bell")
             self.notif("Istirahat selesai", "Siap lanjut belajar?")
             return None
         self.tutup_fokus(s, True)
@@ -253,6 +277,7 @@ class Fokus:
         hari = self.kini().date().isoformat()
         n = sum(1 for r in self.riwayat()[0] if r["tanggal"] == hari and r.get("tuntas"))
         menit = c["istirahat_panjang_menit"] if n and n % SIKLUS_PANJANG == 0 else c["istirahat_menit"]
+        self.bunyi("complete")
         self.notif("Sesi fokus selesai", f"{durasi(s['target'])} {s['topik']} tercatat. Istirahat {menit} menit.")
         return self.buat("istirahat", menit) if c["istirahat_otomatis"] else None
 
@@ -265,6 +290,8 @@ class Fokus:
             return self.lanjut(s)
         if not c["topik_aktif"]:
             raise Galat("isi materi belajar dulu")
+        c["topik"].sort(key=lambda t: t != c["topik_aktif"])  # terakhir dipakai paling depan
+        self.simpan_cfg(c)
         return self.buat("fokus", c["fokus_menit"], c["topik_aktif"])
 
     def lanjut(self, s):
@@ -338,7 +365,7 @@ class Fokus:
             if not v.isdecimal() or not lo <= int(v) <= hi:
                 raise Galat(f"{k} harus angka {lo}-{hi}")
             c[k] = int(v)
-        elif k == "istirahat_otomatis":
+        elif k in ("istirahat_otomatis", "suara", "sembunyikan_materi"):
             if v not in ("ya", "tidak"):
                 raise Galat("isi dengan ya atau tidak")
             c[k] = v == "ya"
@@ -375,6 +402,36 @@ class Fokus:
         return r
 
     # --- ringkasan untuk tampilan ---
+    def data_minggu(self):
+        """Isi kartu bagikan: Senin sampai hari ini."""
+        c, kini = self.cfg(), self.kini().date()
+        senin, hari, materi = kini - timedelta(days=kini.weekday()), [0] * 7, {}
+        for r in self.riwayat()[0]:
+            i = (date.fromisoformat(r["tanggal"]) - senin).days
+            if 0 <= i < 7:
+                hari[i] += r["detik"]
+                materi[r["topik"]] = materi.get(r["topik"], 0) + r["detik"]
+        if not materi:
+            raise Galat("belum ada sesi minggu ini")
+        target = c["target_harian_menit"] * 60
+        return {"senin": senin, "total": sum(hari), "materi": materi, "tingkat": [level(d // 60) for d in hari],
+                "target": target, "hari_target": sum(d >= target for d in hari), "hari_berjalan": kini.weekday() + 1,
+                "streak": self.ringkasan()["streak"], "sembunyikan": c["sembunyikan_materi"]}
+
+    def bagikan(self, d):
+        """Dipanggil di luar kunci supaya timer tidak menunggu gambar selesai."""
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        sys.dont_write_bytecode = True
+        import kartu
+        tujuan = folder_gambar() / f"pomodev-{d['senin'].isoformat()}.png"
+        try:
+            kartu.buat(d, tujuan, durasi, BULAN)
+        except FileNotFoundError as e:
+            raise Galat(f"butuh ImageMagick dan fontconfig ({e.filename} tidak ada)")
+        except subprocess.SubprocessError as e:
+            raise Galat("kartu gagal dibuat: " + (getattr(e, "stderr", "") or str(e)).strip()[:150])
+        return str(tujuan), self.notif_aktif and kartu.salin(tujuan)
+
     def ringkasan(self, minggu=20):
         sesi, rusak = self.riwayat()
         c, s, kini = self.cfg(), self.aktif(), self.kini().date()
@@ -424,13 +481,13 @@ def cetak_grafik(r):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="fokus", description=__doc__)
+    p = argparse.ArgumentParser(prog="pomodev", description=__doc__)
     p.add_argument("--json", action="store_true", help="keluaran untuk program")
     sub = p.add_subparsers(dest="cmd")
     for n, h in [("status", "lihat timer dan total"), ("toggle", "mulai, jeda, atau lanjut"), ("jeda", "jeda timer"),
                  ("selesai", "hentikan dan catat"), ("detak", "simpan kemajuan (dipakai Dux)"),
                  ("grafik", "heatmap di terminal"), ("batal-terakhir", "hapus sesi terakhir"),
-                 ("cadangkan", "buat cadangan sekarang")]:
+                 ("cadangkan", "buat cadangan sekarang"), ("bagikan", "buat kartu minggu ini untuk status")]:
         sub.add_parser(n, help=h)
     sub.add_parser("mulai", help="mulai fokus").add_argument("topik", nargs="?")
     sub.add_parser("topik", help="pilih atau tambah topik").add_argument("nama")
@@ -445,7 +502,7 @@ def main(argv=None):
     m.add_argument("--tanggal", help="YYYY-MM-DD")
     sub.add_parser("ekspor", help="ekspor semua sesi ke CSV").add_argument("file")
     o = p.parse_args(argv)
-    f, info = Fokus(), None
+    f, info, minggu = Fokus(), None, None
     try:
         with f.kunci():
             if o.cmd == "mulai": f.mulai(o.topik)
@@ -469,11 +526,15 @@ def main(argv=None):
                     w.writeheader()
                     w.writerows(f.riwayat()[0])
             else: f.segarkan()
+            if o.cmd == "bagikan": minggu = f.data_minggu()
             r = f.ringkasan()
+        if minggu:
+            r["kartu"], r["tersalin"] = f.bagikan(minggu)
+            info = f"Kartu: {r['kartu']}" + (" (tersalin ke clipboard)" if r["tersalin"] else "")
     except (Galat, OSError) as e:
         if o.json:
             print(json.dumps({"galat": str(e)}, ensure_ascii=False))
-        print(f"fokus: {e}", file=sys.stderr)
+        print(f"pomodev: {e}", file=sys.stderr)
         return 1
     if o.json:
         print(json.dumps(r, ensure_ascii=False))

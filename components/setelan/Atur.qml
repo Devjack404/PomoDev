@@ -31,23 +31,31 @@ Column {
         }
     }
 
-    Item {
-        width: parent.width
-        height: 36
+    Repeater {
+        model: [
+            { kunci: "istirahat_otomatis", nama: "Istirahat otomatis" },
+            { kunci: "suara", nama: "Suara saat waktu habis" }
+        ]
 
-        StyledText {
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Istirahat otomatis"
-            font.pixelSize: Theme.fontSizeMedium
-            color: Theme.surfaceText
-        }
+        Item {
+            required property var modelData
+            width: root.width
+            height: 36
 
-        DToggle {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            hideText: true
-            checked: root.cfg?.istirahat_otomatis ?? true
-            onToggled: v => root.ubah("istirahat_otomatis", v ? "ya" : "tidak")
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: modelData.nama
+                font.pixelSize: Theme.fontSizeMedium
+                color: Theme.surfaceText
+            }
+
+            DToggle {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                hideText: true
+                checked: root.cfg?.[modelData.kunci] ?? true
+                onToggled: v => root.ubah(modelData.kunci, v ? "ya" : "tidak")
+            }
         }
     }
 
