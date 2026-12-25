@@ -4,6 +4,9 @@ import qs.DCommon.Widgets
 import qs.Modules.Plugins
 import qs.Widgets
 import "./panel"
+import "./maskot"
+import "./bersama"
+import "./atur"
 
 PluginComponent {
     id: root
@@ -29,7 +32,16 @@ PluginComponent {
         return m >= 60 ? Math.floor(m / 60) + "j " + (m % 60) + "m" : m + "m";
     }
 
-    onInfoChanged: kini = Date.now()
+    // Sesi yang baru tuntas dirayakan Rano saat panel terbuka.
+    property bool rayakan: false
+    property var infoLama: null
+
+    onInfoChanged: {
+        kini = Date.now();
+        if (info && infoLama && info.fase !== infoLama.fase)
+            rayakan = infoLama.fase === "fokus" && info.fase === "istirahat";
+        infoLama = info;
+    }
 
     PluginGlobalVar {
         id: globalData
@@ -55,7 +67,9 @@ PluginComponent {
         }
     }
 
-    pillRightClickAction: () => inti.jalankan(["toggle"])
+    // Tanpa materi timer tidak bisa mulai, jadi buka panel untuk mengisinya.
+    readonly property bool butuhMateri: !!info && !aktif && !info.topik
+    pillRightClickAction: () => butuhMateri ? triggerPopout() : inti.jalankan(["toggle"])
 
     horizontalBarPill: Component {
         Row {
@@ -103,31 +117,60 @@ PluginComponent {
         PopoutComponent {
             id: panel
 
+            property bool aturTerbuka: false
+
             headerText: "Fokus Belajar"
+            headerActions: Component {
+                DActionButton {
+                    iconName: panel.aturTerbuka ? "close" : "tune"
+                    iconColor: Theme.surfaceText
+                    buttonSize: 36
+                    onClicked: panel.aturTerbuka = !panel.aturTerbuka
+                }
+            }
             Component.onCompleted: inti.jalankan(["detak"])
 
             Column {
                 width: parent.width
                 spacing: Theme.spacingM
 
-                // --- Timer ---
+                // --- Rano di kiri, timer di kanannya ---
                 Column {
                     width: parent.width
-                    spacing: Theme.spacingXS
+                    spacing: Theme.spacingS
 
-                    StyledText {
+                    Row {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: root.info ? root.jam(root.sisa) : "--:--"
-                        font.pixelSize: 52
-                        font.weight: Font.Medium
-                        color: root.jalan ? Theme.primary : Theme.surfaceText
-                    }
+                        spacing: Theme.spacingL
 
-                    StyledText {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: !root.aktif ? "Siap mulai" : (root.info.fase === "fokus" ? "Fokus: " + root.info.config.topik_aktif : "Istirahat") + (root.jalan ? "" : " (jeda)")
-                        font.pixelSize: Theme.fontSizeMedium
-                        color: Theme.surfaceVariantText
+                        Rano {
+                            keadaan: !root.aktif ? "diam" : !root.jalan ? "jeda" : root.info.fase
+                            rayakan: root.rayakan
+                            gerak: root.interactionActive && !Theme.reduceMotion
+                            onPerayaanSelesai: root.rayakan = false
+                        }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            // Lebar tetap supaya Rano tidak bergeser saat teks berubah.
+                            width: 200
+                            spacing: Theme.spacingXS
+
+                            StyledText {
+                                text: root.info ? root.jam(root.sisa) : "--:--"
+                                font.pixelSize: 52
+                                font.weight: Font.Medium
+                                color: root.jalan ? Theme.primary : Theme.surfaceText
+                            }
+
+                            StyledText {
+                                width: parent.width
+                                elide: Text.ElideRight
+                                text: root.butuhMateri ? "Isi materi dulu" : !root.aktif ? "Siap: " + (root.info?.topik ?? "") : (root.info.fase === "fokus" ? "Fokus: " + root.info.topik : "Istirahat") + (root.jalan ? "" : " (jeda)")
+                                font.pixelSize: Theme.fontSizeMedium
+                                color: Theme.surfaceVariantText
+                            }
+                        }
                     }
 
                     Rectangle {
@@ -152,7 +195,13 @@ PluginComponent {
                     DButton {
                         text: !root.aktif ? "Mulai" : root.jalan ? "Jeda" : "Lanjut"
                         iconName: root.jalan ? "pause" : "play_arrow"
-                        onClicked: inti.jalankan(["toggle"])
+                        enabled: !root.butuhMateri || topikBaru.text.trim() !== ""
+                        onClicked: {
+                            const baru = topikBaru.text.trim();
+                            inti.jalankan(!root.aktif && baru ? ["mulai", "--", baru] : ["toggle"]);
+                            if (!root.aktif)
+                                topikBaru.text = "";
+                        }
                     }
 
                     DButton {
@@ -164,9 +213,30 @@ PluginComponent {
                     }
                 }
 
-                // --- Topik ---
+                // --- Pengaturan waktu, menggantikan heatmap selama terbuka ---
+                Atur {
+                    width: parent.width
+                    visible: panel.aturTerbuka
+                    cfg: root.info?.config ?? null
+                    onUbah: (kunci, nilai) => inti.jalankan(["atur", kunci, nilai])
+                }
+
+                // --- Materi: isi dulu, atau pilih yang pernah dipakai ---
+                DTextField {
+                    id: topikBaru
+                    width: parent.width
+                    placeholderText: "Mau belajar apa? Ketik lalu Enter"
+                    maximumLength: 40
+                    onAccepted: {
+                        if (text.trim())
+                            inti.jalankan(["topik", "--", text.trim()]);
+                        text = "";
+                    }
+                }
+
                 Flow {
                     width: parent.width
+                    visible: !!root.info && root.info.config.topik.length > 0
                     spacing: Theme.spacingXS
 
                     Repeater {
@@ -175,8 +245,8 @@ PluginComponent {
                         Rectangle {
                             id: chip
                             required property string modelData
-                            readonly property bool dipilih: root.info.config.topik_aktif === modelData
-                            readonly property bool bisaHapus: root.info.config.topik.length > 1 && !(dipilih && root.info.fase === "fokus")
+                            readonly property bool dipilih: root.info.topik === modelData
+                            readonly property bool bisaHapus: !(dipilih && root.info.fase === "fokus")
                             readonly property int ruangHapus: bisaHapus ? 20 : 0
 
                             width: Math.min(namaTopik.implicitWidth + Theme.spacingM * 2, 200) + ruangHapus
@@ -223,23 +293,43 @@ PluginComponent {
                             }
                         }
                     }
-                }
 
-                DTextField {
-                    id: topikBaru
-                    width: parent.width
-                    placeholderText: "Topik baru, lalu Enter"
-                    maximumLength: 40
-                    onAccepted: {
-                        if (text.trim())
-                            inti.jalankan(["topik", "--", text.trim()]);
-                        text = "";
+                    // Klik dua kali supaya tidak terhapus tanpa sengaja.
+                    StyledText {
+                        id: hapusSemua
+                        property bool yakin: false
+                        visible: root.info && root.info.config.topik.length > 1
+                        height: 28
+                        leftPadding: Theme.spacingS
+                        verticalAlignment: Text.AlignVCenter
+                        text: yakin ? "Klik lagi untuk hapus" : "Hapus semua"
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: yakin || areaSemua.containsMouse ? Theme.error : Theme.surfaceVariantText
+
+                        MouseArea {
+                            id: areaSemua
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (hapusSemua.yakin)
+                                    inti.jalankan(["hapus-semua-topik"]);
+                                hapusSemua.yakin = !hapusSemua.yakin;
+                            }
+                        }
+
+                        Timer {
+                            interval: 3000
+                            running: hapusSemua.yakin
+                            onTriggered: hapusSemua.yakin = false
+                        }
                     }
                 }
 
                 // --- Angka ---
                 Row {
                     width: parent.width
+                    visible: !panel.aturTerbuka
 
                     Repeater {
                         model: !root.info ? [] : [
@@ -271,6 +361,7 @@ PluginComponent {
                 }
 
                 Heatmap {
+                    visible: !panel.aturTerbuka
                     anchors.horizontalCenter: parent.horizontalCenter
                     minggu: root.info ? root.info.heatmap : []
                     bulan: root.info?.bulan ?? []
@@ -279,7 +370,7 @@ PluginComponent {
 
                 StyledText {
                     width: parent.width
-                    visible: text !== ""
+                    visible: text !== "" && !panel.aturTerbuka
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     text: root.info && root.info.topik_30hari.length ? "30 hari: " + root.info.topik_30hari.map(t => t.nama + " " + root.durasi(t.detik)).join(" · ") : ""

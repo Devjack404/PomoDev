@@ -3,6 +3,7 @@ import qs.Common
 import qs.Modules.Plugins
 import qs.Modules.Settings.Widgets
 import qs.Services
+import "./bersama"
 
 // Nilai disimpan oleh bin/fokus di ~/.config/fokus-belajar, bukan di pengaturan Dux.
 PluginSettings {
@@ -30,9 +31,8 @@ PluginSettings {
         SettingsSliderRow {
             text: "Durasi fokus"
             description: "Berlaku mulai sesi berikutnya"
-            minimum: 5
-            maximum: 120
-            step: 5
+            minimum: 1
+            maximum: 180
             unit: " menit"
             value: root.cfg?.fokus_menit ?? 25
             onSliderDragFinished: v => inti.jalankan(["atur", "fokus_menit", String(v)])
@@ -41,7 +41,7 @@ PluginSettings {
         SettingsSliderRow {
             text: "Istirahat"
             minimum: 1
-            maximum: 30
+            maximum: 60
             unit: " menit"
             value: root.cfg?.istirahat_menit ?? 5
             onSliderDragFinished: v => inti.jalankan(["atur", "istirahat_menit", String(v)])
@@ -50,9 +50,8 @@ PluginSettings {
         SettingsSliderRow {
             text: "Istirahat panjang"
             description: "Setiap 4 sesi penuh"
-            minimum: 5
-            maximum: 60
-            step: 5
+            minimum: 1
+            maximum: 120
             unit: " menit"
             value: root.cfg?.istirahat_panjang_menit ?? 15
             onSliderDragFinished: v => inti.jalankan(["atur", "istirahat_panjang_menit", String(v)])
@@ -60,9 +59,9 @@ PluginSettings {
 
         SettingsSliderRow {
             text: "Target harian"
-            minimum: 15
-            maximum: 480
-            step: 15
+            minimum: 5
+            maximum: 960
+            step: 5
             unit: " menit"
             value: root.cfg?.target_harian_menit ?? 120
             onSliderDragFinished: v => inti.jalankan(["atur", "target_harian_menit", String(v)])

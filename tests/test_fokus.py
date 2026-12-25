@@ -55,27 +55,27 @@ class Timer(Dasar):
         self.assertEqual(len(self.sesi()), 1)
 
     def test_berhenti_di_tengah_tetap_tercatat(self):
-        self.f.mulai(); self.f.maju(20 * 60); self.f.selesai()
+        self.f.mulai("A"); self.f.maju(20 * 60); self.f.selesai()
         self.assertEqual((self.sesi()[0]["detik"], self.sesi()[0]["tuntas"]), (1200, False))
 
     def test_kurang_semenit_diabaikan(self):
-        self.f.mulai(); self.f.maju(59); self.f.selesai()
+        self.f.mulai("A"); self.f.maju(59); self.f.selesai()
         self.assertEqual(self.sesi(), [])
 
     def test_jeda_tidak_dihitung(self):
-        self.f.mulai(); self.f.maju(300); self.f.toggle(); self.f.maju(3600); self.f.toggle(); self.f.maju(300); self.f.selesai()
+        self.f.mulai("A"); self.f.maju(300); self.f.toggle(); self.f.maju(3600); self.f.toggle(); self.f.maju(300); self.f.selesai()
         self.assertEqual(self.sesi()[0]["detik"], 600)
 
     def test_tidur_tidak_dihitung(self):
-        self.f.mulai(); self.f.maju(300); self.f.tidur(7200); self.f.segarkan(); self.f.maju(300); self.f.selesai()
+        self.f.mulai("A"); self.f.maju(300); self.f.tidur(7200); self.f.segarkan(); self.f.maju(300); self.f.selesai()
         self.assertEqual(self.sesi()[0]["detik"], 600)
 
     def test_timer_terlupa_tidak_membengkak(self):
-        self.f.mulai(); self.f.maju(10 * 3600); self.f.segarkan()
+        self.f.mulai("A"); self.f.maju(10 * 3600); self.f.segarkan()
         self.assertEqual(self.sesi()[0]["detik"], 1500)
 
     def test_reboot_pulih_dari_titik_simpan(self):
-        self.f.mulai(); self.f.maju(600); self.f.segarkan(); self.f.maju(30); self.f.reboot()
+        self.f.mulai("A"); self.f.maju(600); self.f.segarkan(); self.f.maju(30); self.f.reboot()
         self.assertFalse(self.f.segarkan()["jalan"])
         self.f.toggle(); self.f.maju(60); self.f.selesai()
         self.assertEqual(self.sesi()[0]["detik"], 660)
@@ -83,11 +83,11 @@ class Timer(Dasar):
     def test_istirahat_panjang_tiap_empat_sesi(self):
         target = []
         for _ in range(4):
-            self.f.mulai(); self.f.maju(1500); target.append(self.f.segarkan()["target"])
+            self.f.mulai("A"); self.f.maju(1500); target.append(self.f.segarkan()["target"])
         self.assertEqual(target, [300, 300, 300, 900])
 
     def test_mulai_dua_kali_tidak_mengulang(self):
-        self.f.mulai(); self.f.maju(100); self.f.mulai()
+        self.f.mulai("A"); self.f.maju(100); self.f.mulai()
         self.assertEqual(self.f.berlalu(self.f.aktif()), 100)
 
 
@@ -131,7 +131,7 @@ class Data(Dasar):
         self.assertEqual(len(self.sesi()), 1)
 
     def test_state_dan_config_rusak(self):
-        self.f.mulai(); self.f.f_aktif.write_text("{rusak"); self.f.f_config.parent.mkdir(exist_ok=True); self.f.f_config.write_text("[]")
+        self.f.mulai("A"); self.f.f_aktif.write_text("{rusak"); self.f.f_config.parent.mkdir(exist_ok=True); self.f.f_config.write_text("[]")
         self.assertIsNone(self.f.segarkan())
         self.assertEqual(self.f.ringkasan()["config"]["fokus_menit"], 25)
 
@@ -171,12 +171,49 @@ class Pergantian(Dasar):
             self.f.tidur(86400)
 
     def test_hapus_topik(self):
-        self.f.catat_manual(30, "Lainnya", None)
+        self.f.pilih_topik("Lainnya"); self.f.catat_manual(30, "Lainnya", None)
         self.f.hapus_topik("Lainnya")
         self.assertNotIn("Lainnya", self.f.cfg()["topik"])
         self.assertEqual(self.sesi()[0]["topik"], "Lainnya")
         self.f.mulai("TypeScript")
         with self.assertRaises(fokus.Galat): self.f.hapus_topik("TypeScript")
+
+
+class WajibMateri(Dasar):
+    def test_tidak_bisa_mulai_tanpa_materi(self):
+        for aksi in (self.f.mulai, self.f.toggle):
+            with self.assertRaises(fokus.Galat): aksi()
+        self.assertIsNone(self.f.aktif())
+
+    def test_materi_kosong_lagi_setelah_sesi_tercatat(self):
+        for akhiri, detik in ((self.f.selesai, 300), (self.f.segarkan, 1500)):
+            self.f.mulai("A"); self.f.maju(detik); akhiri()
+            self.assertEqual((self.f.cfg()["topik_aktif"], self.f.cfg()["topik"]), ("", ["A"]))
+        self.f.maju(300); self.f.segarkan()
+        with self.assertRaises(fokus.Galat): self.f.toggle()
+
+    def test_sesi_terlalu_pendek_tidak_mengosongkan_materi(self):
+        self.f.mulai("A"); self.f.maju(20); self.f.selesai()
+        self.assertEqual(self.f.cfg()["topik_aktif"], "A")
+
+    def test_materi_dipilih_saat_istirahat_tetap_ada(self):
+        self.f.mulai("A"); self.f.maju(1500); self.f.segarkan(); self.f.pilih_topik("B"); self.f.maju(300); self.f.segarkan()
+        self.f.toggle()
+        self.assertEqual(self.f.aktif()["topik"], "B")
+
+    def test_hapus_semua_tidak_menyentuh_riwayat_dan_timer(self):
+        self.f.catat_manual(30, "A", None)
+        for t in "ABC": self.f.pilih_topik(t)
+        self.f.hapus_semua_topik()
+        self.assertEqual((self.f.cfg()["topik"], len(self.sesi())), ([], 1))
+        self.f.pilih_topik("D"); self.f.mulai("E"); self.f.hapus_semua_topik()
+        self.assertEqual(self.f.cfg()["topik"], ["E"])
+
+    def test_waktu_bebas_berlaku_sesi_berikutnya(self):
+        self.f.mulai("A"); self.f.atur("fokus_menit", "37")
+        self.assertEqual(self.f.aktif()["target"], 1500)
+        self.f.maju(300); self.f.selesai(); self.f.mulai("A")
+        self.assertEqual(self.f.aktif()["target"], 37 * 60)
 
 
 class Proses(Dasar):
@@ -185,7 +222,7 @@ class Proses(Dasar):
         return subprocess.run([sys.executable, str(BIN), "--json", *a], capture_output=True, text=True, env={**os.environ, **self.env})
 
     def test_dua_monitor_bersamaan_mencatat_sekali(self):
-        self.jalankan("mulai")
+        self.jalankan("mulai", "A")
         p = Path(self.env["FOKUS_STATE_DIR"]) / "aktif.json"
         s = json.loads(p.read_text()); s["mono"] -= 1500; p.write_text(json.dumps(s))
         ps = [subprocess.Popen([sys.executable, str(BIN), "detak"], stdout=subprocess.DEVNULL) for _ in range(8)]
@@ -194,14 +231,14 @@ class Proses(Dasar):
 
     def test_dibunuh_saat_menulis(self):
         for i in range(25):
-            p = subprocess.Popen([sys.executable, str(BIN), "catat", "10"], stdout=subprocess.DEVNULL)
+            p = subprocess.Popen([sys.executable, str(BIN), "catat", "10", "--topik", "A"], stdout=subprocess.DEVNULL)
             time.sleep(0.02 + i * 0.004); p.send_signal(signal.SIGKILL); p.wait()
-        self.assertEqual(self.jalankan("catat", "10").returncode, 0)
+        self.assertEqual(self.jalankan("catat", "10", "--topik", "A").returncode, 0)
         self.assertGreaterEqual(json.loads(self.jalankan("status").stdout)["hari_ini"], 600)
         self.assertLessEqual(self.f.riwayat()[1], 1)
 
     def test_masukan_salah_ditolak(self):
-        for a in (["atur", "fokus_menit", "0"], ["atur", "ngawur", "1"], ["catat", "5000"], ["catat", "10", "--tanggal", "2999-01-01"], ["topik", " "]):
+        for a in (["atur", "fokus_menit", "0"], ["atur", "ngawur", "1"], ["catat", "5000"], ["catat", "10", "--tanggal", "2999-01-01"], ["topik", " "], ["mulai"], ["toggle"], ["catat", "10"]):
             self.assertEqual(self.jalankan(*a).returncode, 1, a)
 
 

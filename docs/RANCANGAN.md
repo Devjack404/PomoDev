@@ -7,6 +7,8 @@ Timer Pomodoro di bar Dux yang mencatat **menit belajar** per topik, lalu menamp
 ```
 bin/fokus            mesin pencatat (Python, tanpa dependensi)
 components/          tampilan Dux (QML): Daemon, Widget, Pengaturan
+assets/sprite/       animasi maskot, 4 frame per pose
+alat/                pembuat sprite
 tests/               tes mesin pencatat
 docs/                dokumen ini
 ```
@@ -35,6 +37,7 @@ Satu sesi satu baris, dan file hanya ditambah di belakang. Kalau laptop mati saa
 - Waktu dihitung dengan `CLOCK_MONOTONIC`, yang berhenti saat laptop tidur.
 - Kemajuan disimpan tiap menit. Setelah reboot, sesi dilanjutkan sebagai jeda dari titik simpan terakhir.
 - Durasi tidak pernah melebihi target, jadi timer yang terlupa tidak membengkak.
+- Timer tidak bisa mulai tanpa materi. Pilihan materi dikosongkan setelah sesi tercatat, tapi tidak untuk sesi di bawah 1 menit.
 - Sesi yang dihentikan lebih awal tetap dicatat kalau minimal 1 menit.
 - Setiap sesi punya `id` dan semua perubahan memakai kunci file, jadi dua monitor tidak membuat catatan dobel.
 - Sesi dihitung pada tanggal **mulai**-nya.

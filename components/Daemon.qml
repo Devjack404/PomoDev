@@ -4,6 +4,7 @@ import Quickshell.Io
 import qs.Common
 import qs.Modules.Plugins
 import qs.Widgets
+import "./bersama"
 
 // Satu-satunya yang menjaga timer. Tidak melakukan apa pun saat timer diam.
 PluginComponent {

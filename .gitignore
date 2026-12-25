@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 # Riwayat belajar pribadi jangan sampai masuk repo
 *.jsonl
+# Gambar asli maskot (besar); yang dipakai plugin ada di assets/sprite
+assets/rano/

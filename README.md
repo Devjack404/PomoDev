@@ -19,7 +19,10 @@ Lalu buka Dux Settings > Plugins, aktifkan **Fokus Belajar**, dan tambahkan ke b
 | Aksi | Hasil |
 |---|---|
 | Klik kiri di bar | Buka panel |
-| Klik kanan di bar | Mulai, jeda, atau lanjut |
+| Klik kanan di bar | Mulai, jeda, atau lanjut. Kalau materi belum diisi, panel terbuka |
+| Ikon pengaturan di panel | Atur durasi fokus, istirahat, dan target harian per menit |
+
+Materi wajib diisi sebelum mulai, dan dikosongkan lagi setelah sesi tercatat. Materi yang pernah dipakai tersimpan sebagai pilihan cepat.
 
 Lewat terminal:
 
@@ -30,7 +33,9 @@ fokus jeda | fokus selesai
 fokus grafik                   # heatmap di terminal
 fokus catat 45 --topik Inggris # belajar tanpa timer
 fokus batal-terakhir           # salah catat
-fokus hapus-topik Lainnya      # riwayatnya tetap ada
+fokus hapus-topik "Basis Data" # riwayatnya tetap ada
+fokus hapus-semua-topik
+fokus atur fokus_menit 37
 fokus ekspor belajar.csv
 ```
 
@@ -50,6 +55,11 @@ fokus atur salinan_ke ~/Documents/obsidian_Vault/Life/Fokus
 Memulihkan cadangan: salin file dari `cadangan/<tanggal>/` ke `sesi/`.
 
 Penjelasan rancangan: [docs/RANCANGAN.md](docs/RANCANGAN.md).
+
+## Maskot
+Rano, anak hiu paus dari Teluk Cenderawasih, berganti pose mengikuti timer: diam, fokus, jeda, istirahat, dan merayakan sesi yang tuntas. Animasinya hanya jalan saat panel terbuka, dan berhenti kalau Dux diatur untuk mengurangi gerakan.
+
+Sprite di `assets/sprite` dibuat dari gambar 2x2 di `assets/rano` (tidak ikut di repo) dengan `python3 alat/buat_sprite.py`, butuh ImageMagick dan numpy.
 
 ## Tes
 ```bash

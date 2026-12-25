@@ -8,8 +8,7 @@ from pathlib import Path
 BAWAAN = {
     "fokus_menit": 25, "istirahat_menit": 5, "istirahat_panjang_menit": 15,
     "istirahat_otomatis": True, "target_harian_menit": 120,
-    "topik": ["TypeScript", "Basis Data", "Bahasa Inggris", "Lainnya"],
-    "topik_aktif": "TypeScript", "salinan_ke": "",
+    "topik": [], "topik_aktif": "", "salinan_ke": "",
 }
 BATAS = {"fokus_menit": (1, 180), "istirahat_menit": (1, 60),
          "istirahat_panjang_menit": (1, 120), "target_harian_menit": (5, 960)}
@@ -95,9 +94,9 @@ class Fokus:
         c = dict(BAWAAN)
         c.update({k: v for k, v in (self.baca_json(self.f_config) or {}).items()
                   if k in BAWAAN and type(v) is type(BAWAAN[k])})
-        c["topik"] = [t for t in c["topik"] if isinstance(t, str) and t] or list(BAWAAN["topik"])
+        c["topik"] = [t for t in c["topik"] if isinstance(t, str) and t]
         if c["topik_aktif"] not in c["topik"]:
-            c["topik_aktif"] = c["topik"][0]
+            c["topik_aktif"] = ""
         return c
 
     def simpan_cfg(self, c):
@@ -229,6 +228,10 @@ class Fokus:
                         "selesai": self.kini().isoformat(timespec="seconds"), "detik": d,
                         "topik": s["topik"], "tuntas": tuntas})
         self.simpan_aktif(None)
+        if d >= MIN_DETIK:  # sesi berikutnya wajib memilih materi lagi
+            c = self.cfg()
+            c["topik_aktif"] = ""
+            self.simpan_cfg(c)
         return d
 
     def segarkan(self):
@@ -260,6 +263,8 @@ class Fokus:
             s = self.aktif()
         if s and s["fase"] == "fokus":
             return self.lanjut(s)
+        if not c["topik_aktif"]:
+            raise Galat("isi materi belajar dulu")
         return self.buat("fokus", c["fokus_menit"], c["topik_aktif"])
 
     def lanjut(self, s):
@@ -311,15 +316,20 @@ class Fokus:
         c = self.cfg()
         if nama not in c["topik"]:
             raise Galat(f"topik tidak ada: {nama}")
-        if len(c["topik"]) == 1:
-            raise Galat("minimal harus ada satu topik")
-        s = self.segarkan()
-        if s and s["fase"] == "fokus" and s["topik"] == nama:
-            raise Galat("topik sedang dipakai timer")
+        if self.topik_timer() == nama:
+            raise Galat("materi sedang dipakai timer")
         c["topik"].remove(nama)
-        if c["topik_aktif"] == nama:
-            c["topik_aktif"] = c["topik"][0]
         self.simpan_cfg(c)
+
+    def hapus_semua_topik(self):
+        """Kosongkan daftar, kecuali materi yang sedang dipakai timer."""
+        dipakai, c = self.topik_timer(), self.cfg()
+        c["topik"] = [t for t in c["topik"] if t == dipakai]
+        self.simpan_cfg(c)
+
+    def topik_timer(self):
+        s = self.segarkan()
+        return s["topik"] if s and s["fase"] == "fokus" else None
 
     def atur(self, k, v):
         c = self.cfg()
@@ -341,6 +351,9 @@ class Fokus:
         self.simpan_cfg(c)
 
     def catat_manual(self, menit, topik, tanggal):
+        topik = " ".join((topik or self.cfg()["topik_aktif"]).split())[:40]
+        if not topik:
+            raise Galat("isi materi dengan --topik")
         if not 1 <= menit <= 960:
             raise Galat("menit harus 1-960")
         try:
@@ -351,7 +364,7 @@ class Fokus:
             raise Galat("tanggal belum terjadi")
         kini = self.kini().isoformat(timespec="seconds")
         self.catat({"v": 1, "id": uuid.uuid4().hex, "tanggal": hari.isoformat(), "mulai": kini, "selesai": kini,
-                    "detik": menit * 60, "topik": topik or self.cfg()["topik_aktif"], "tuntas": False, "manual": True})
+                    "detik": menit * 60, "topik": topik, "tuntas": False, "manual": True})
 
     def batal_terakhir(self):
         sesi, _ = self.riwayat()
@@ -383,6 +396,7 @@ class Fokus:
         d = self.berlalu(s) if s else 0
         return {
             "fase": s["fase"] if s else "diam", "jalan": bool(s and s["jalan"]),
+            "topik": s["topik"] if s and s["fase"] == "fokus" else c["topik_aktif"],
             "sisa": round(s["target"] - d) if s else c["fokus_menit"] * 60,
             "target": s["target"] if s else c["fokus_menit"] * 60,
             "hari_ini": hari.get(kini, 0), "minggu_ini": sum(v for k, v in hari.items() if k >= senin),
@@ -396,7 +410,7 @@ def cetak(r):
     nama = {"diam": "Tidak ada timer", "fokus": "Fokus", "istirahat": "Istirahat"}[r["fase"]]
     if r["fase"] != "diam":
         nama += f" {r['sisa'] // 60:02d}:{r['sisa'] % 60:02d}" + ("" if r["jalan"] else " (jeda)")
-    print(f"{nama}  topik: {r['config']['topik_aktif']}")
+    print(f"{nama}  materi: {r['topik'] or '(belum diisi)'}")
     print(f"Hari ini {durasi(r['hari_ini'])}, minggu ini {durasi(r['minggu_ini'])}, "
           f"total {durasi(r['total'])}, streak {r['streak']} hari")
     if r["baris_rusak"]:
@@ -421,6 +435,7 @@ def main(argv=None):
     sub.add_parser("mulai", help="mulai fokus").add_argument("topik", nargs="?")
     sub.add_parser("topik", help="pilih atau tambah topik").add_argument("nama")
     sub.add_parser("hapus-topik", help="hapus topik dari daftar").add_argument("nama")
+    sub.add_parser("hapus-semua-topik", help="kosongkan daftar topik")
     a = sub.add_parser("atur", help="ubah pengaturan")
     a.add_argument("kunci")
     a.add_argument("nilai")
@@ -439,6 +454,7 @@ def main(argv=None):
             elif o.cmd == "selesai": f.selesai()
             elif o.cmd == "topik": f.pilih_topik(o.nama)
             elif o.cmd == "hapus-topik": f.hapus_topik(o.nama)
+            elif o.cmd == "hapus-semua-topik": f.hapus_semua_topik()
             elif o.cmd == "atur": f.atur(o.kunci, o.nilai)
             elif o.cmd == "catat": f.catat_manual(o.menit, o.topik, o.tanggal)
             elif o.cmd == "batal-terakhir":
@@ -455,6 +471,8 @@ def main(argv=None):
             else: f.segarkan()
             r = f.ringkasan()
     except (Galat, OSError) as e:
+        if o.json:
+            print(json.dumps({"galat": str(e)}, ensure_ascii=False))
         print(f"fokus: {e}", file=sys.stderr)
         return 1
     if o.json:

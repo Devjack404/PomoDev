@@ -13,16 +13,16 @@ QtObject {
             return;
         const bin = PluginService.getPluginPath(pluginId) + "/bin/fokus";
         Proc.runCommand(null, ["python3", bin, "--json"].concat(args), (keluaran, kode) => {
-            if (kode !== 0) {
-                ToastService.showError("Fokus Belajar", "Perintah gagal: " + args.join(" "));
-                return;
-            }
             try {
                 const d = JSON.parse(keluaran);
+                if (d.galat) {
+                    ToastService.showWarning("Fokus Belajar: " + d.galat);
+                    return;
+                }
                 d.diterima = Date.now();
                 PluginService.setGlobalVar(inti.pluginId, "data", d);
             } catch (e) {
-                ToastService.showError("Fokus Belajar", "Data tidak terbaca");
+                ToastService.showError("Fokus Belajar", "Perintah gagal: " + args.join(" "));
             }
         }, 0);
     }
