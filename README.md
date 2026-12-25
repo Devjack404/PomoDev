@@ -50,7 +50,7 @@ Mod+Alt+P { spawn "dms" "ipc" "call" "widget" "toggle" "pomoDev"; } // buka pane
 ```
 
 ## Kartu bagikan
-Kartu berisi total minggu ini, streak, kotak harian, dan maksimal 5 materi; selebihnya digabung jadi "Lainnya". Nama materi bisa disembunyikan. Hasilnya disimpan di `Pictures/PomoDev/` dan disalin ke clipboard. PomoDev tidak mengunggah apa pun.
+Kartu berisi total minggu ini, streak, kotak harian, dan maksimal 5 materi; selebihnya digabung, misalnya "Lainnya (6 materi)". Huruf nama materi mengecil otomatis supaya nama panjang tetap utuh. Nama materi bisa disembunyikan. Hasilnya disimpan di `Pictures/PomoDev/` dan disalin ke clipboard. PomoDev tidak mengunggah apa pun.
 
 ## Data
 Riwayat ada di `~/.local/share/pomodev/sesi/`, dengan cadangan harian 14 terakhir di sebelahnya. Data ini tidak pernah masuk repo. Cadangan itu masih di disk yang sama, jadi atur juga salinan ke folder yang disinkronkan:

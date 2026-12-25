@@ -252,7 +252,7 @@ class Kartu(Dasar):
     def test_materi_banyak_digabung_tanpa_kehilangan_waktu(self):
         m = {f"M{i}": 600 * (i + 1) for i in range(9)}
         h = self.k.pilih_materi(m, False)
-        self.assertEqual((len(h), h[0][0], h[-1][0]), (5, "M8", "Lainnya"))
+        self.assertEqual((len(h), h[0][0], h[-1][0]), (5, "M8", "Lainnya (5 materi)"))
         self.assertEqual(sum(d for _, d in h), sum(m.values()))
         self.assertEqual(len(self.k.pilih_materi(dict(list(m.items())[:5]), False)), 5)
 
@@ -263,6 +263,14 @@ class Kartu(Dasar):
         self.assertEqual(self.k.rapikan("A" * 40, 10), "A" * 9 + "…")
         self.assertEqual(self.k.rapikan("Belajar 🐋 JOIN", 30), "Belajar JOIN")
         self.assertLessEqual(self.k.lebar(self.k.rapikan("日本語の勉強をする", 10)), 10)
+
+    def test_huruf_mengecil_supaya_nama_panjang_utuh(self):
+        self.assertEqual(self.k.ukuran_baris([("Basis Data", "2j 5m")])[0], 34)
+        for waktu in ("5m", "17j 30m", "100j 30m"):  # 40 huruf adalah batas nama materi
+            ukuran, muat = self.k.ukuran_baris([("A", "1m"), ("B" * 40, waktu)])
+            self.assertLess(ukuran, 34)
+            self.assertEqual(self.k.rapikan("B" * 40, muat - 2 - len(waktu)), "B" * 40)
+            self.assertLessEqual(muat * ukuran * .6, 760)
 
     def test_rentang_lintas_bulan_dan_tahun(self):
         d = datetime(2026, 12, 28).date()

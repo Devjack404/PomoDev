@@ -7,6 +7,7 @@ ASET = Path(__file__).resolve().parent.parent / "assets"
 KIRI, KANAN, ATAS_JENDELA = 160, 920, 486
 MAKS_MATERI = 5
 TERANG, REDUP, EMAS, HIJAU, ABU, GARIS = "#F2EAD1", "#C3BAA4", "#B59A60", "#3FE07A", "#7D9093", "#1D2B2F"
+EMAS_REDUP = "#5F5A45"  # batang gabungan, supaya tidak dikira materi utama
 TINGKAT = [GARIS, "#0E4429", "#006D32", "#26A641", "#39D353"]
 HARI = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
 
@@ -37,8 +38,17 @@ def pilih_materi(materi, sembunyikan):
     if sembunyikan:
         m = [(f"Materi {i}", d) for i, (_, d) in enumerate(m, 1)]
     if len(m) > MAKS_MATERI:
-        m = m[:MAKS_MATERI - 1] + [("Lainnya", sum(d for _, d in m[MAKS_MATERI - 1:]))]
+        sisa = m[MAKS_MATERI - 1:]
+        m = m[:MAKS_MATERI - 1] + [(f"Lainnya ({len(sisa)} materi)", sum(d for _, d in sisa))]
     return m
+
+
+def ukuran_baris(baris):
+    """Satu ukuran huruf untuk semua baris, mengecil sampai nama terpanjang muat.
+    Hasil: (ukuran, jumlah huruf yang muat). Lebar huruf JetBrains Mono 0,6 dari ukurannya."""
+    perlu = max(lebar(nama) + 2 + len(waktu) for nama, waktu in baris)
+    ukuran = max(25, min(34, int((KANAN - KIRI) / (.6 * perlu))))
+    return ukuran, int((KANAN - KIRI) / (.6 * ukuran))
 
 
 def rentang(senin, bulan):
@@ -83,14 +93,17 @@ def buat(d, tujuan, durasi, bulan):
         tulis(x + 20, y + 105, 28, ABU, nama)
 
     y, langkah = 1035 + int(sisa * .65), 84 + (sisa // 21 if len(materi) > 1 else 0)
+    huruf, muat = ukuran_baris([(rapikan(nama, 99), durasi(detik)) for nama, detik in materi])
+    gabungan = len(d["materi"]) > MAKS_MATERI
     for i, (nama, detik) in enumerate(materi):
+        lain = gabungan and i == len(materi) - 1
         b = y + i * langkah
         waktu = durasi(detik)
-        tulis(KIRI, b, 34, TERANG, rapikan(nama, 35 - len(waktu)))
-        tulis(KIRI, b, 34, REDUP, waktu, kanan=True)
+        tulis(KIRI, b + 34 - huruf, huruf, REDUP if lain else TERANG, rapikan(nama, muat - 2 - len(waktu)))
+        tulis(KIRI, b + 34 - huruf, huruf, REDUP, waktu, kanan=True)
         kotak(KIRI, b + 50, KANAN, b + 59, GARIS)
         porsi = detik / max(t for _, t in materi)
-        kotak(KIRI, b + 50, KIRI + max(8, int((KANAN - KIRI) * porsi)), b + 59, EMAS)
+        kotak(KIRI, b + 50, KIRI + max(8, int((KANAN - KIRI) * porsi)), b + 59, EMAS_REDUP if lain else EMAS)
     tulis(KIRI, 1465, 28, ABU, rentang(d["senin"], bulan))
     tulis(KIRI, 1465, 28, EMAS, "PomoDev", tebal, kanan=True)
 
