@@ -12,7 +12,7 @@ assets/kartu/        latar kartu, tanpa teks
 assets/sprite/       animasi maskot, 4 frame per pose
 alat/                pembuat sprite
 tests/               tes mesin pencatat
-docs/                dokumen ini
+docs/                dokumen ini, foto untuk README di docs/gambar
 ```
 Semua aturan waktu dan pencatatan ada di `bin/pomodev`. QML hanya menampilkan dan memanggilnya, jadi data tetap bisa dipakai lewat terminal walaupun Dux diganti.
 
