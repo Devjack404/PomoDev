@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+# Riwayat belajar pribadi jangan sampai masuk repo
+*.jsonl

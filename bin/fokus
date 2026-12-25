@@ -1,0 +1,470 @@
+#!/usr/bin/env python3
+"""Fokus Belajar: timer Pomodoro dan pencatat waktu belajar."""
+import argparse, csv, fcntl, json, os, shutil, subprocess, sys, time, uuid
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+BAWAAN = {
+    "fokus_menit": 25, "istirahat_menit": 5, "istirahat_panjang_menit": 15,
+    "istirahat_otomatis": True, "target_harian_menit": 120,
+    "topik": ["TypeScript", "Basis Data", "Bahasa Inggris", "Lainnya"],
+    "topik_aktif": "TypeScript", "salinan_ke": "",
+}
+BATAS = {"fokus_menit": (1, 180), "istirahat_menit": (1, 60),
+         "istirahat_panjang_menit": (1, 120), "target_harian_menit": (5, 960)}
+MIN_DETIK, SIKLUS_PANJANG, SIMPAN_CADANGAN = 60, 4, 14
+BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
+         "Agustus", "September", "Oktober", "November", "Desember"]
+
+
+class Galat(Exception):
+    pass
+
+
+def dasar(env, xdg, bawaan):
+    khusus = os.environ.get(env)
+    return Path(khusus) if khusus else Path(os.environ.get(xdg) or Path.home() / bawaan) / "fokus-belajar"
+
+
+def tulis_atomik(path, teks):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(teks)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def level(menit):
+    return 0 if menit < 1 else 1 if menit < 30 else 2 if menit < 60 else 3 if menit < 120 else 4
+
+
+def label_bulan(kolom):
+    """Nama bulan ditaruh di minggu yang memuat tanggal 1."""
+    out = []
+    for k in kolom:
+        awal = next((h["t"] for h in k if h and h["t"].endswith("-01")), None)
+        out.append(BULAN[int(awal[5:7]) - 1][:3] if awal else "")
+    if not any(out[:3]):  # kolom pertama, kalau tidak bertabrakan
+        out[0] = BULAN[int(kolom[0][0]["t"][5:7]) - 1][:3]
+    return out
+
+
+def durasi(detik):
+    m = int(detik) // 60
+    return f"{m // 60}j {m % 60}m" if m >= 60 else f"{m}m"
+
+
+class Fokus:
+    def __init__(self, notif=True):
+        self.data = dasar("FOKUS_DATA_DIR", "XDG_DATA_HOME", ".local/share")
+        self.state = dasar("FOKUS_STATE_DIR", "XDG_STATE_HOME", ".local/state")
+        self.config = dasar("FOKUS_CONFIG_DIR", "XDG_CONFIG_HOME", ".config")
+        self.f_aktif = self.state / "aktif.json"
+        self.f_config = self.config / "config.json"
+        self.notif_aktif = notif and not os.environ.get("FOKUS_TANPA_NOTIF")
+
+    # --- waktu, dipisah supaya bisa dites ---
+    def mono(self):
+        return time.clock_gettime(time.CLOCK_MONOTONIC)
+
+    def boot(self):
+        return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+
+    def kini(self):
+        return datetime.now().astimezone()
+
+    # --- file ---
+    @contextmanager
+    def kunci(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        with open(self.state / "kunci", "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            yield
+
+    def baca_json(self, path):
+        try:
+            isi = json.loads(path.read_text(encoding="utf-8"))
+            return isi if isinstance(isi, dict) else None
+        except (OSError, ValueError):
+            return None
+
+    def cfg(self):
+        c = dict(BAWAAN)
+        c.update({k: v for k, v in (self.baca_json(self.f_config) or {}).items()
+                  if k in BAWAAN and type(v) is type(BAWAAN[k])})
+        c["topik"] = [t for t in c["topik"] if isinstance(t, str) and t] or list(BAWAAN["topik"])
+        if c["topik_aktif"] not in c["topik"]:
+            c["topik_aktif"] = c["topik"][0]
+        return c
+
+    def simpan_cfg(self, c):
+        tulis_atomik(self.f_config, json.dumps(c, ensure_ascii=False, indent=2) + "\n")
+
+    def simpan_aktif(self, s):
+        if s is None:
+            self.f_aktif.unlink(missing_ok=True)
+        else:
+            tulis_atomik(self.f_aktif, json.dumps(s, ensure_ascii=False))
+
+    def aktif(self):
+        s = self.baca_json(self.f_aktif)
+        if not s:
+            return None
+        if s["jalan"] and s["boot"] != self.boot():  # laptop sempat mati
+            s.update(jalan=False, terkumpul=s["cek"])
+        return s
+
+    def berlalu(self, s):
+        d = s["terkumpul"] + (max(0.0, self.mono() - s["mono"]) if s["jalan"] else 0.0)
+        return min(d, s["target"])
+
+    # --- riwayat ---
+    def tambah_baris(self, tahun, rec):
+        path = self.data / "sesi" / f"{tahun}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a+b") as f:
+            if f.tell() > 0:
+                f.seek(-1, os.SEEK_END)
+                if f.read(1) != b"\n":  # baris terakhir terpotong
+                    f.write(b"\n")
+            f.write((json.dumps(rec, ensure_ascii=False) + "\n").encode())
+            f.flush()
+            os.fsync(f.fileno())
+
+    def riwayat(self):
+        sesi, hapus, rusak = {}, set(), 0
+        for path in sorted((self.data / "sesi").glob("*.jsonl")):
+            with open(path, encoding="utf-8", errors="replace") as f:
+                for baris in f:
+                    if not baris.strip():
+                        continue
+                    try:
+                        r = json.loads(baris)
+                        if "hapus" in r:
+                            hapus.add(r["hapus"])
+                            continue
+                        date.fromisoformat(r["tanggal"])
+                        r["detik"] = int(r["detik"])
+                        r["topik"] = str(r["topik"])
+                        sesi[r["id"]] = r
+                    except (ValueError, KeyError, TypeError):
+                        rusak += 1
+        return [r for i, r in sesi.items() if i not in hapus], rusak
+
+    def catat(self, rec):
+        self.tambah_baris(rec["tanggal"][:4], rec)
+        self.cadangkan()
+
+    def cadangkan(self):
+        """Cadangan tidak boleh menggagalkan pencatatan."""
+        pesan = []
+        asal = sorted((self.data / "sesi").glob("*.jsonl"))
+        try:
+            akar = self.data / "cadangan"
+            hari = akar / self.kini().date().isoformat()
+            if asal and not hari.exists():
+                hari.mkdir(parents=True)
+                for p in asal:
+                    shutil.copy2(p, hari / p.name)
+                for lama in sorted(d for d in akar.iterdir() if d.is_dir())[:-SIMPAN_CADANGAN]:
+                    shutil.rmtree(lama)
+        except OSError as e:
+            pesan.append(f"cadangan harian gagal: {e}")
+        ke = self.cfg()["salinan_ke"]
+        if ke and asal:
+            try:
+                tujuan = Path(ke).expanduser()
+                if not tujuan.parent.is_dir():
+                    raise OSError(f"{tujuan.parent} tidak ada")
+                tujuan.mkdir(exist_ok=True)
+                for p in asal:
+                    tulis_atomik(tujuan / f"fokus-belajar-{p.name}", p.read_text(encoding="utf-8", errors="replace"))
+                tulis_atomik(tujuan / "Fokus Belajar.md", self.markdown())
+            except OSError as e:
+                pesan.append(f"salinan luar gagal: {e}")
+        for p in pesan:
+            print(p, file=sys.stderr)
+        return pesan
+
+    def markdown(self):
+        sesi, _ = self.riwayat()
+        bulan = {}
+        for r in sesi:
+            b = bulan.setdefault(r["tanggal"][:7], {})
+            b[r["topik"]] = b.get(r["topik"], 0) + r["detik"]
+        out = ["---", "tags: [belajar, fokus]", f"diperbarui: {self.kini().date()}", "---", "",
+               "# Fokus Belajar", "", "Dibuat otomatis, jangan diedit di sini.", ""]
+        for k in sorted(bulan, reverse=True):
+            th, bl = k.split("-")
+            out += [f"## {BULAN[int(bl) - 1]} {th} ({durasi(sum(bulan[k].values()))})", "",
+                    "| Topik | Durasi |", "|---|---|"]
+            out += [f"| {t.replace('|', '/')} | {durasi(d)} |" for t, d in sorted(bulan[k].items(), key=lambda x: -x[1])]
+            out.append("")
+        return "\n".join(out)
+
+    # --- timer ---
+    def notif(self, judul, isi):
+        if self.notif_aktif:
+            try:
+                subprocess.run(["notify-send", "-a", "Fokus Belajar", "-i", "clock", judul, isi],
+                               timeout=3, stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.SubprocessError):
+                pass
+
+    def buat(self, fase, menit, topik=""):
+        kini = self.kini()
+        s = {"v": 1, "id": uuid.uuid4().hex, "fase": fase, "topik": topik, "target": menit * 60,
+             "terkumpul": 0.0, "cek": 0.0, "jalan": True, "mono": self.mono(), "boot": self.boot(),
+             "mulai": kini.isoformat(timespec="seconds"), "tanggal": kini.date().isoformat()}
+        self.simpan_aktif(s)
+        return s
+
+    def tutup_fokus(self, s, tuntas):
+        d = int(self.berlalu(s))
+        if d >= MIN_DETIK:
+            self.catat({"v": 1, "id": s["id"], "tanggal": s["tanggal"], "mulai": s["mulai"],
+                        "selesai": self.kini().isoformat(timespec="seconds"), "detik": d,
+                        "topik": s["topik"], "tuntas": tuntas})
+        self.simpan_aktif(None)
+        return d
+
+    def segarkan(self):
+        """Simpan kemajuan, atau tutup fase yang waktunya habis."""
+        s = self.aktif()
+        if not s:
+            return None
+        d = self.berlalu(s)
+        if d < s["target"]:
+            s["cek"] = d
+            self.simpan_aktif(s)
+            return s
+        if s["fase"] == "istirahat":
+            self.simpan_aktif(None)
+            self.notif("Istirahat selesai", "Siap lanjut belajar?")
+            return None
+        self.tutup_fokus(s, True)
+        c = self.cfg()
+        hari = self.kini().date().isoformat()
+        n = sum(1 for r in self.riwayat()[0] if r["tanggal"] == hari and r.get("tuntas"))
+        menit = c["istirahat_panjang_menit"] if n and n % SIKLUS_PANJANG == 0 else c["istirahat_menit"]
+        self.notif("Sesi fokus selesai", f"{durasi(s['target'])} {s['topik']} tercatat. Istirahat {menit} menit.")
+        return self.buat("istirahat", menit) if c["istirahat_otomatis"] else None
+
+    def mulai(self, topik=None):
+        s, c = self.segarkan(), self.cfg()
+        if topik:
+            c = self.pilih_topik(topik)
+            s = self.aktif()
+        if s and s["fase"] == "fokus":
+            return self.lanjut(s)
+        return self.buat("fokus", c["fokus_menit"], c["topik_aktif"])
+
+    def lanjut(self, s):
+        if not s["jalan"]:
+            s.update(jalan=True, mono=self.mono(), boot=self.boot(), cek=s["terkumpul"])
+            self.simpan_aktif(s)
+        return s
+
+    def jeda(self):
+        s = self.segarkan()
+        if s and s["jalan"]:
+            d = self.berlalu(s)
+            s.update(terkumpul=d, cek=d, jalan=False)
+            self.simpan_aktif(s)
+
+    def toggle(self):
+        s = self.segarkan()
+        if not s:
+            self.mulai()
+        elif s["jalan"]:
+            self.jeda()
+        else:
+            self.lanjut(s)
+
+    def selesai(self):
+        s = self.aktif()
+        if s and s["fase"] == "fokus":
+            self.tutup_fokus(s, self.berlalu(s) >= s["target"])
+        elif s:
+            self.simpan_aktif(None)
+
+    def pilih_topik(self, nama):
+        nama = " ".join(nama.split())[:40]
+        if not nama:
+            raise Galat("nama topik kosong")
+        c = self.cfg()
+        nama = next((t for t in c["topik"] if t.lower() == nama.lower()), nama)
+        if nama not in c["topik"]:
+            c["topik"].append(nama)
+        c["topik_aktif"] = nama
+        self.simpan_cfg(c)
+        s = self.aktif()
+        if s and s["fase"] == "fokus":
+            s["topik"] = nama
+            self.simpan_aktif(s)
+        return c
+
+    def hapus_topik(self, nama):
+        c = self.cfg()
+        if nama not in c["topik"]:
+            raise Galat(f"topik tidak ada: {nama}")
+        if len(c["topik"]) == 1:
+            raise Galat("minimal harus ada satu topik")
+        s = self.segarkan()
+        if s and s["fase"] == "fokus" and s["topik"] == nama:
+            raise Galat("topik sedang dipakai timer")
+        c["topik"].remove(nama)
+        if c["topik_aktif"] == nama:
+            c["topik_aktif"] = c["topik"][0]
+        self.simpan_cfg(c)
+
+    def atur(self, k, v):
+        c = self.cfg()
+        if k in BATAS:
+            lo, hi = BATAS[k]
+            if not v.isdecimal() or not lo <= int(v) <= hi:
+                raise Galat(f"{k} harus angka {lo}-{hi}")
+            c[k] = int(v)
+        elif k == "istirahat_otomatis":
+            if v not in ("ya", "tidak"):
+                raise Galat("isi dengan ya atau tidak")
+            c[k] = v == "ya"
+        elif k == "salinan_ke":
+            if v and not Path(v).expanduser().parent.is_dir():
+                raise Galat(f"folder induk tidak ada: {v}")
+            c[k] = v
+        else:
+            raise Galat(f"pengaturan tidak dikenal: {k}")
+        self.simpan_cfg(c)
+
+    def catat_manual(self, menit, topik, tanggal):
+        if not 1 <= menit <= 960:
+            raise Galat("menit harus 1-960")
+        try:
+            hari = date.fromisoformat(tanggal) if tanggal else self.kini().date()
+        except ValueError:
+            raise Galat("tanggal harus YYYY-MM-DD")
+        if hari > self.kini().date():
+            raise Galat("tanggal belum terjadi")
+        kini = self.kini().isoformat(timespec="seconds")
+        self.catat({"v": 1, "id": uuid.uuid4().hex, "tanggal": hari.isoformat(), "mulai": kini, "selesai": kini,
+                    "detik": menit * 60, "topik": topik or self.cfg()["topik_aktif"], "tuntas": False, "manual": True})
+
+    def batal_terakhir(self):
+        sesi, _ = self.riwayat()
+        if not sesi:
+            raise Galat("belum ada sesi")
+        r = max(sesi, key=lambda r: r["selesai"])
+        self.tambah_baris(r["tanggal"][:4], {"v": 1, "hapus": r["id"]})
+        return r
+
+    # --- ringkasan untuk tampilan ---
+    def ringkasan(self, minggu=20):
+        sesi, rusak = self.riwayat()
+        c, s, kini = self.cfg(), self.aktif(), self.kini().date()
+        hari, topik, senin = {}, {}, kini - timedelta(days=kini.weekday())
+        for r in sesi:
+            t = date.fromisoformat(r["tanggal"])
+            hari[t] = hari.get(t, 0) + r["detik"]
+            if t >= kini - timedelta(days=29):
+                topik[r["topik"]] = topik.get(r["topik"], 0) + r["detik"]
+        streak, t = 0, kini if hari.get(kini, 0) >= MIN_DETIK else kini - timedelta(days=1)
+        while hari.get(t, 0) >= MIN_DETIK:
+            streak, t = streak + 1, t - timedelta(days=1)
+        kolom = []
+        for i in range(minggu - 1, -1, -1):
+            awal = senin - timedelta(weeks=i)
+            kolom.append([None if (h := awal + timedelta(days=j)) > kini else
+                          {"t": h.isoformat(), "m": hari.get(h, 0) // 60, "l": level(hari.get(h, 0) // 60)}
+                          for j in range(7)])
+        d = self.berlalu(s) if s else 0
+        return {
+            "fase": s["fase"] if s else "diam", "jalan": bool(s and s["jalan"]),
+            "sisa": round(s["target"] - d) if s else c["fokus_menit"] * 60,
+            "target": s["target"] if s else c["fokus_menit"] * 60,
+            "hari_ini": hari.get(kini, 0), "minggu_ini": sum(v for k, v in hari.items() if k >= senin),
+            "total": sum(hari.values()), "streak": streak, "heatmap": kolom, "bulan": label_bulan(kolom),
+            "topik_30hari": [{"nama": k, "detik": v} for k, v in sorted(topik.items(), key=lambda x: -x[1])][:4],
+            "config": c, "baris_rusak": rusak,
+        }
+
+
+def cetak(r):
+    nama = {"diam": "Tidak ada timer", "fokus": "Fokus", "istirahat": "Istirahat"}[r["fase"]]
+    if r["fase"] != "diam":
+        nama += f" {r['sisa'] // 60:02d}:{r['sisa'] % 60:02d}" + ("" if r["jalan"] else " (jeda)")
+    print(f"{nama}  topik: {r['config']['topik_aktif']}")
+    print(f"Hari ini {durasi(r['hari_ini'])}, minggu ini {durasi(r['minggu_ini'])}, "
+          f"total {durasi(r['total'])}, streak {r['streak']} hari")
+    if r["baris_rusak"]:
+        print(f"{r['baris_rusak']} baris rusak dilewati")
+
+
+def cetak_grafik(r):
+    warna = ["48;5;236", "48;2;14;68;41", "48;2;0;109;50", "48;2;38;166;65", "48;2;57;211;83"]
+    for j, nama in enumerate(["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]):
+        print(nama, "".join("  " if k[j] is None else f"\033[{warna[k[j]['l']]}m  \033[0m" for k in r["heatmap"]))
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="fokus", description=__doc__)
+    p.add_argument("--json", action="store_true", help="keluaran untuk program")
+    sub = p.add_subparsers(dest="cmd")
+    for n, h in [("status", "lihat timer dan total"), ("toggle", "mulai, jeda, atau lanjut"), ("jeda", "jeda timer"),
+                 ("selesai", "hentikan dan catat"), ("detak", "simpan kemajuan (dipakai Dux)"),
+                 ("grafik", "heatmap di terminal"), ("batal-terakhir", "hapus sesi terakhir"),
+                 ("cadangkan", "buat cadangan sekarang")]:
+        sub.add_parser(n, help=h)
+    sub.add_parser("mulai", help="mulai fokus").add_argument("topik", nargs="?")
+    sub.add_parser("topik", help="pilih atau tambah topik").add_argument("nama")
+    sub.add_parser("hapus-topik", help="hapus topik dari daftar").add_argument("nama")
+    a = sub.add_parser("atur", help="ubah pengaturan")
+    a.add_argument("kunci")
+    a.add_argument("nilai")
+    m = sub.add_parser("catat", help="catat belajar tanpa timer")
+    m.add_argument("menit", type=int)
+    m.add_argument("--topik")
+    m.add_argument("--tanggal", help="YYYY-MM-DD")
+    sub.add_parser("ekspor", help="ekspor semua sesi ke CSV").add_argument("file")
+    o = p.parse_args(argv)
+    f, info = Fokus(), None
+    try:
+        with f.kunci():
+            if o.cmd == "mulai": f.mulai(o.topik)
+            elif o.cmd == "toggle": f.toggle()
+            elif o.cmd == "jeda": f.jeda()
+            elif o.cmd == "selesai": f.selesai()
+            elif o.cmd == "topik": f.pilih_topik(o.nama)
+            elif o.cmd == "hapus-topik": f.hapus_topik(o.nama)
+            elif o.cmd == "atur": f.atur(o.kunci, o.nilai)
+            elif o.cmd == "catat": f.catat_manual(o.menit, o.topik, o.tanggal)
+            elif o.cmd == "batal-terakhir":
+                r = f.batal_terakhir()
+                info = f"Dihapus: {r['tanggal']} {r['topik']} {durasi(r['detik'])}"
+            elif o.cmd == "cadangkan":
+                if f.cadangkan(): return 1
+            elif o.cmd == "ekspor":
+                kol = ["tanggal", "mulai", "selesai", "detik", "topik", "tuntas"]
+                with open(o.file, "x", newline="", encoding="utf-8") as h:
+                    w = csv.DictWriter(h, kol, extrasaction="ignore")
+                    w.writeheader()
+                    w.writerows(f.riwayat()[0])
+            else: f.segarkan()
+            r = f.ringkasan()
+    except (Galat, OSError) as e:
+        print(f"fokus: {e}", file=sys.stderr)
+        return 1
+    if o.json:
+        print(json.dumps(r, ensure_ascii=False))
+    else:
+        if info: print(info)
+        cetak(r)
+        if o.cmd == "grafik": cetak_grafik(r)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
