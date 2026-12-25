@@ -56,8 +56,10 @@ Kartu berisi total minggu ini, streak, kotak harian, dan maksimal 5 materi; sele
 Riwayat ada di `~/.local/share/pomodev/sesi/`, dengan cadangan harian 14 terakhir di sebelahnya. Data ini tidak pernah masuk repo. Cadangan itu masih di disk yang sama, jadi atur juga salinan ke folder yang disinkronkan:
 
 ```bash
-pomodev atur salinan_ke ~/Documents/obsidian_Vault/Life/Fokus
+pomodev atur salinan_ke ~/Documents/obsidian_Vault/Life/PomoDev
 ```
+
+Salinan ini hanya bertambah, jadi tidak tertimpa kalau data asli hilang. Untuk memulihkan, salin `pomodev-<tahun>.jsonl` ke `~/.local/share/pomodev/sesi/<tahun>.jsonl`.
 
 Memulihkan cadangan: salin file dari `cadangan/<tanggal>/` ke `sesi/`.
 

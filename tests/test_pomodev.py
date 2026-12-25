@@ -240,6 +240,22 @@ class Kenyamanan(Dasar):
         self.assertEqual(len(self.sesi()), 1)
 
 
+class SalinanLuar(Dasar):
+    def test_data_asli_hilang_tidak_menimpa_salinan(self):
+        luar = Path(self.tmp.name) / "vault"
+        self.f.atur("salinan_ke", str(luar))
+        for _ in range(3): self.f.catat_manual(30, "A", None)
+        asli, salinan = next((self.f.data / "sesi").glob("*.jsonl")), next(luar.glob("*.jsonl"))
+        self.assertEqual(asli.read_bytes(), salinan.read_bytes())
+        rekap = (luar / "PomoDev.md").read_text()
+        asli.unlink(); self.f.catat_manual(10, "B", None); self.f.catat_manual(10, "B", None)
+        self.assertEqual(len(salinan.read_text().splitlines()), 5)
+        self.assertEqual((luar / "PomoDev.md").read_text(), rekap)
+        asli.write_bytes(salinan.read_bytes())  # cara memulihkan
+        self.assertEqual(sum(r["detik"] for r in self.sesi()), 110 * 60)
+        self.assertEqual(self.f.cadangkan(), [])
+
+
 class Kartu(Dasar):
     def setUp(self):
         super().setUp()

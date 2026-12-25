@@ -192,9 +192,21 @@ class Fokus:
                 if not tujuan.parent.is_dir():
                     raise OSError(f"{tujuan.parent} tidak ada")
                 tujuan.mkdir(exist_ok=True)
+                hilang = 0
                 for p in asal:
-                    tulis_atomik(tujuan / f"pomodev-{p.name}", p.read_text(encoding="utf-8", errors="replace"))
-                tulis_atomik(tujuan / "PomoDev.md", self.markdown())
+                    baris = p.read_text(encoding="utf-8", errors="replace").splitlines()
+                    luar = tujuan / f"pomodev-{p.name}"
+                    # Salinan hanya boleh bertambah: kalau data asli hilang, isinya jangan ikut tertimpa.
+                    ada = set(baris)
+                    lama = [b for b in luar.read_text(encoding="utf-8", errors="replace").splitlines()
+                            if b not in ada] if luar.exists() else []
+                    hilang += len(lama)
+                    tulis_atomik(luar, "".join(b + "\n" for b in lama + baris))
+                if hilang:
+                    pesan.append(f"{hilang} baris hanya ada di salinan luar, data asli mungkin hilang. "
+                                 f"Pulihkan dari {tujuan}")
+                else:
+                    tulis_atomik(tujuan / "PomoDev.md", self.markdown())
             except OSError as e:
                 pesan.append(f"salinan luar gagal: {e}")
         for p in pesan:
