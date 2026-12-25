@@ -1,119 +1,127 @@
 # PomoDev
 
-Plugin [Dux](https://github.com/duxlabs-dev) (Wayland, dites di niri): timer Pomodoro di bar yang mencatat menit belajar per topik dan menampilkannya seperti grafik kontribusi GitHub.
+A [Dux](https://github.com/duxlabs-dev) plugin (Wayland, tested on niri): a Pomodoro timer in your bar that logs study minutes per topic and shows them like a GitHub contribution graph.
 
-- Sesi yang berhenti di tengah tetap tercatat, waktu laptop tidur tidak.
-- Heatmap 20 minggu, target harian, streak, dan total per topik.
-- Riwayat berupa file teks di komputermu sendiri, tanpa internet.
+- Sessions you stop early still count. Time while the laptop is asleep does not.
+- 20-week heatmap, daily goal, streak, and totals per topic.
+- Your history is a plain text file on your own computer. No internet needed.
 
-![Panel pengaturan, panel fokus, dan kartu bagikan PomoDev](docs/gambar/sampul.webp)
+![PomoDev settings, focus panel, and share card](docs/gambar/sampul.webp)
 
-<sub>Semua foto di dokumen ini memakai data contoh. Warna panel mengikuti tema Dux-mu.</sub>
+<sub>All screenshots use sample data. The panel colors follow your Dux theme. The interface and command names are in Indonesian.</sub>
 
-## Fitur
+## Features
 
-### Timer di bar
-Pil di bar menampilkan total belajar hari ini saat diam, atau sisa waktu saat timer jalan. Ikonnya ikut berganti: diam, fokus, jeda, istirahat.
+### Timer in the bar
+The pill shows today's total when idle, or the time left while a timer is running. Its icon changes with the state: idle, focus, paused, break.
 
-<img src="docs/gambar/bar.webp" height="40" alt="Pil PomoDev di bar saat diam, fokus, jeda, dan istirahat">
+<img src="docs/gambar/bar.webp" height="40" alt="PomoDev bar pill when idle, focusing, paused, and on a break">
 
-### Panel timer
-Ketik materi lalu Enter untuk mulai. Setelah sesi tuntas, istirahat berjalan otomatis; setiap 4 sesi penuh istirahatnya lebih panjang.
+### Timer panel
+Type a topic and press Enter to start. When a session is completed, the break starts automatically. Every 4 full sessions, you get a longer break.
 
-| Mulai | Fokus |
+| Start | Focus |
 |:---:|:---:|
-| <img src="docs/gambar/mulai.webp" width="380" alt="Panel sebelum mulai, materi sedang diketik"> | <img src="docs/gambar/fokus.webp" width="380" alt="Panel saat sesi fokus berjalan"> |
-| **Jeda** | **Istirahat** |
-| <img src="docs/gambar/jeda.webp" width="380" alt="Panel saat sesi dijeda"> | <img src="docs/gambar/istirahat.webp" width="380" alt="Panel saat istirahat"> |
+| <img src="docs/gambar/mulai.webp" width="380" alt="Panel before starting, with a topic being typed"> | <img src="docs/gambar/fokus.webp" width="380" alt="Panel during a focus session"> |
+| **Paused** | **Break** |
+| <img src="docs/gambar/jeda.webp" width="380" alt="Panel with a paused session"> | <img src="docs/gambar/istirahat.webp" width="380" alt="Panel during a break"> |
 
-### Heatmap, target, dan streak
-Dua puluh minggu terakhir dalam lima tingkat warna. Arahkan kursor ke kotak untuk melihat tanggal dan durasinya.
+### Heatmap, goal, and streak
+The last twenty weeks in five color levels. Hover over a square to see its date and duration.
 
-<img src="docs/gambar/heatmap.webp" width="432" alt="Heatmap belajar 20 minggu dengan total hari ini, minggu ini, dan streak">
+<img src="docs/gambar/heatmap.webp" width="432" alt="20-week study heatmap with today's total, this week's total, and streak">
 
-### Kartu bagikan dan pengaturan
+### Share card and settings
 
-| Buat kartu dari panel | Atur waktu per menit |
+| Create a card from the panel | Set durations by the minute |
 |:---:|:---:|
-| <img src="docs/gambar/bagikan.webp" width="380" alt="Halaman bagikan dengan pratinjau kartu"> | <img src="docs/gambar/pengaturan.webp" width="380" alt="Halaman pengaturan durasi, target, dan suara"> |
+| <img src="docs/gambar/bagikan.webp" width="380" alt="Share page with a card preview"> | <img src="docs/gambar/pengaturan.webp" width="380" alt="Settings page for durations, goal, and sound"> |
 
 ### Terminal
-Semua fungsi juga bisa dipakai tanpa panel.
+The timer, history, settings, and share card also work without the panel.
 
-<img src="docs/gambar/terminal.webp" width="560" alt="Keluaran perintah pomodev grafik">
+<img src="docs/gambar/terminal.webp" width="560" alt="Output of the pomodev grafik command">
 
-## Pasang
-Butuh Dux 2.0+, Python 3, dan `libnotify`. Untuk kartu bagikan: ImageMagick 7, font JetBrains Mono, dan `wl-clipboard`.
+## Install
+Requires Dux 2.0+, Python 3, and `libnotify`. The share card also needs ImageMagick 7, the JetBrains Mono font, and `wl-clipboard`.
 
 ```bash
+git clone https://github.com/Devjack404/PomoDev.git
+cd PomoDev
 ./pasang.sh
 ```
 
-Lalu buka Dux Settings > Plugins, aktifkan **PomoDev**, dan tambahkan ke bar.
+Then open Dux Settings > Plugins, enable **PomoDev**, and add it to your bar.
 
-## Pakai
-| Aksi | Hasil |
+The script installs with symlinks, so keep the folder where it is. If you move it, run `./pasang.sh` again.
+
+## Usage
+| Action | Result |
 |---|---|
-| Klik kiri di bar | Buka panel |
-| Klik kanan di bar | Mulai, jeda, atau lanjut. Kalau materi belum diisi, panel terbuka |
-| Ikon bagikan di panel | Buat kartu 1080x1920 minggu ini untuk status media sosial |
-| Ikon pengaturan di panel | Atur durasi fokus, istirahat, dan target harian per menit |
+| Left-click the pill | Open the panel |
+| Right-click the pill | Start, pause, or resume. Opens the panel if no topic is set |
+| Share icon in the panel | Create this week's 1080x1920 card for social media stories |
+| Settings icon in the panel | Set focus, break, and daily goal durations by the minute |
 
-Materi wajib diisi sebelum mulai, dan dikosongkan lagi setelah sesi tercatat. Materi yang pernah dipakai tersimpan sebagai pilihan cepat, yang terakhir paling depan. Saat panel terbuka tanpa timer, langsung ketik materi lalu Enter untuk mulai.
+A topic is required before you start, and it is cleared once the session is logged. Topics you have used are kept as quick picks, most recent first. When the panel is open with no timer running, just type a topic and press Enter to start.
 
-Saat waktu habis ada suara pendek, juga ketika mode Jangan Ganggu aktif. Bisa dimatikan di pengaturan panel.
+A short sound plays when time is up, even in Do Not Disturb mode. You can turn it off in the panel settings.
 
-Lewat terminal:
+From the terminal:
 
 ```bash
 pomodev                          # status
-pomodev mulai "Basis Data"
-pomodev jeda | pomodev selesai
-pomodev grafik                   # heatmap di terminal
-pomodev catat 45 --topik Inggris # belajar tanpa timer
-pomodev batal-terakhir           # salah catat
-pomodev hapus-topik "Basis Data" # riwayatnya tetap ada
-pomodev hapus-semua-topik
-pomodev atur fokus_menit 37
-pomodev ekspor belajar.csv
-pomodev bagikan                  # kartu minggu ini
+pomodev mulai "Databases"        # start
+pomodev jeda                     # pause
+pomodev selesai                  # finish
+pomodev grafik                   # heatmap in the terminal
+pomodev catat 45 --topik English # log study time without the timer
+pomodev batal-terakhir           # undo the last entry
+pomodev hapus-topik "Databases"  # remove a topic, its history stays
+pomodev hapus-semua-topik        # remove all topics
+pomodev atur fokus_menit 37      # set focus to 37 minutes
+pomodev ekspor study.csv         # export to CSV
+pomodev bagikan                  # this week's card
 ```
 
-Shortcut niri:
+niri shortcut:
 
 ```kdl
-Mod+Alt+P { spawn "dms" "ipc" "call" "widget" "toggle" "pomoDev"; } // buka panel, ketik materi, Enter
+Mod+Alt+P { spawn "dms" "ipc" "call" "widget" "toggle" "pomoDev"; } // open the panel, type a topic, Enter
 ```
 
-## Kartu bagikan
-Kartu berisi total minggu ini, streak, kotak harian, dan maksimal 5 materi; selebihnya digabung, misalnya "Lainnya (6 materi)". Huruf nama materi mengecil otomatis supaya nama panjang tetap utuh. Nama materi bisa disembunyikan. Hasilnya disimpan di `Pictures/PomoDev/` dan disalin ke clipboard. PomoDev tidak mengunggah apa pun.
+## Share card
+The card shows this week's total, your streak, a square for each day, and up to 5 topics. Any extra topics are grouped, for example "Lainnya (6 materi)", meaning "Others (6 topics)". Text shrinks automatically so long topic names still fit, and you can hide topic names. Cards are saved to `Pictures/PomoDev/` and copied to the clipboard. PomoDev never uploads anything.
 
-<img src="docs/gambar/kartu.webp" width="270" alt="Contoh kartu mingguan 1080x1920">
+<img src="docs/gambar/kartu.webp" width="270" alt="Example of a weekly 1080x1920 card">
 
 ## Data
-Riwayat ada di `~/.local/share/pomodev/sesi/`, dengan cadangan harian 14 terakhir di sebelahnya. Data ini tidak pernah masuk repo. Cadangan itu masih di disk yang sama, jadi atur juga salinan ke folder yang disinkronkan:
+Your history lives in `~/.local/share/pomodev/sesi/`, next to the 14 most recent daily backups. It is never stored in this repo. Those backups are on the same disk, so it is a good idea to also keep a copy in a synced folder:
 
 ```bash
-pomodev atur salinan_ke ~/Documents/obsidian_Vault/Life/PomoDev
+pomodev atur salinan_ke ~/Documents/MyVault/PomoDev
 ```
 
-Salinan ini hanya bertambah, jadi tidak tertimpa kalau data asli hilang. Untuk memulihkan, salin `pomodev-<tahun>.jsonl` ke `~/.local/share/pomodev/sesi/<tahun>.jsonl`.
+The parent folder must already exist. This copy only ever grows, so it is not overwritten if the original data is lost.
 
-Memulihkan cadangan: salin file dari `cadangan/<tanggal>/` ke `sesi/`.
+To restore your history:
 
-Penjelasan rancangan: [docs/RANCANGAN.md](docs/RANCANGAN.md).
+- **From the synced copy:** copy `pomodev-<year>.jsonl` to `~/.local/share/pomodev/sesi/<year>.jsonl`.
+- **From a daily backup:** copy the files from `cadangan/<date>/` to `sesi/`.
 
-## Maskot
-<img src="docs/gambar/rano.webp" width="640" alt="Lima pose Rano: diam, fokus, jeda, istirahat, dan merayakan">
+Design notes (in Indonesian): [docs/RANCANGAN.md](docs/RANCANGAN.md).
 
-Rano, anak hiu paus dari Teluk Cenderawasih, berganti pose mengikuti timer: diam, fokus, jeda, istirahat, dan merayakan sesi yang tuntas. Animasinya hanya jalan saat panel terbuka, dan berhenti kalau Dux diatur untuk mengurangi gerakan.
+## Mascot
+<img src="docs/gambar/rano.webp" width="640" alt="Rano's five poses: idle, focus, paused, break, and celebrating">
 
-Sprite di `assets/sprite` dibuat dari gambar 2x2 di `assets/rano` (tidak ikut di repo) dengan `python3 alat/buat_sprite.py`, butuh ImageMagick dan numpy.
+Rano, a baby whale shark from Cenderawasih Bay in Papua, changes pose with the timer: idle, focus, paused, break, and celebrating a completed session. He only moves while the panel is open, and stays still if Dux is set to reduce motion.
 
-## Tes
+The sprites in `assets/sprite` are built from 2x2 images in `assets/rano` (not included in this repo) with `python3 alat/buat_sprite.py`, which needs ImageMagick and numpy.
+
+## Tests
 ```bash
 python3 -m unittest discover -s tests
 ```
 
-## Lisensi
+## License
 MIT
