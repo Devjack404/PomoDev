@@ -374,6 +374,7 @@ PluginComponent {
                     width: parent.width
                     placeholderText: !root.aktif ? "Mau belajar apa? Enter untuk mulai" : root.info.fase === "fokus" ? "Ganti materi, lalu Enter" : "Materi berikutnya, lalu Enter"
                     maximumLength: 40
+                    onTextChanged: gulirTopik.contentY = 0
                     onAccepted: {
                         if (text.trim())
                             inti.jalankan([root.aktif ? "topik" : "mulai", "--", text.trim()]);
@@ -381,94 +382,143 @@ PluginComponent {
                     }
                 }
 
-                Flow {
+                // Tingginya dibatasi sekitar tiga baris chip, sisanya digulir.
+                Flickable {
+                    id: gulirTopik
                     width: parent.width
-                    visible: !panel.bagikanTerbuka && !!root.info && root.info.config.topik.length > 0
-                    spacing: Theme.spacingXS
+                    height: Math.min(daftarTopik.height, 92)
+                    contentHeight: daftarTopik.height
+                    visible: !panel.bagikanTerbuka && daftarTopik.tampil.length > 0
+                    interactive: contentHeight > height
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
 
-                    Repeater {
-                        model: root.info ? root.info.config.topik : []
+                    Flow {
+                        id: daftarTopik
+                        property bool semua: false
+                        readonly property int batas: 5
+                        readonly property var topik: root.info ? root.info.config.topik : []
+                        readonly property string cari: topikBaru.text.trim().toLowerCase()
+                        readonly property var tampil: {
+                            if (cari)
+                                return topik.filter(t => t.toLowerCase().includes(cari));
+                            if (semua || topik.length <= batas)
+                                return topik;
+                            const awal = topik.slice(0, batas);
+                            // Materi yang sedang dipilih harus selalu terlihat.
+                            if (topik.indexOf(root.info.topik) >= batas)
+                                awal[batas - 1] = root.info.topik;
+                            return awal;
+                        }
 
-                        Rectangle {
-                            id: chip
-                            required property string modelData
-                            readonly property bool dipilih: root.info.topik === modelData
-                            readonly property bool bisaHapus: !(dipilih && root.info.fase === "fokus")
-                            readonly property int ruangHapus: bisaHapus ? 20 : 0
+                        width: parent.width
+                        spacing: Theme.spacingXS
 
-                            width: Math.min(namaTopik.implicitWidth + Theme.spacingM * 2, 200) + ruangHapus
+                        Repeater {
+                            model: daftarTopik.tampil
+
+                            Rectangle {
+                                id: chip
+                                required property string modelData
+                                readonly property bool dipilih: root.info.topik === modelData
+                                readonly property bool bisaHapus: !(dipilih && root.info.fase === "fokus")
+                                readonly property int ruangHapus: bisaHapus ? 20 : 0
+
+                                width: Math.min(namaTopik.implicitWidth + Theme.spacingM * 2, 200) + ruangHapus
+                                height: 28
+                                radius: 14
+                                color: dipilih ? Theme.primary : Theme.surfaceContainerHighest
+
+                                StyledText {
+                                    id: namaTopik
+                                    x: Theme.spacingM
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.min(implicitWidth, 200 - Theme.spacingM * 2)
+                                    elide: Text.ElideRight
+                                    text: chip.modelData
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    color: chip.dipilih ? Theme.primaryText : Theme.surfaceText
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: inti.jalankan(["topik", "--", chip.modelData])
+                                }
+
+                                DIcon {
+                                    visible: chip.bisaHapus
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    name: "close"
+                                    size: 14
+                                    color: areaHapus.containsMouse ? Theme.error : namaTopik.color
+                                }
+
+                                MouseArea {
+                                    id: areaHapus
+                                    visible: chip.bisaHapus
+                                    anchors.right: parent.right
+                                    width: 28
+                                    height: parent.height
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: inti.jalankan(["hapus-topik", "--", chip.modelData])
+                                }
+                            }
+                        }
+
+                        StyledText {
+                            visible: !daftarTopik.cari && daftarTopik.topik.length > daftarTopik.batas
                             height: 28
-                            radius: 14
-                            color: dipilih ? Theme.primary : Theme.surfaceContainerHighest
-
-                            StyledText {
-                                id: namaTopik
-                                x: Theme.spacingM
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.min(implicitWidth, 200 - Theme.spacingM * 2)
-                                elide: Text.ElideRight
-                                text: chip.modelData
-                                font.pixelSize: Theme.fontSizeSmall
-                                color: chip.dipilih ? Theme.primaryText : Theme.surfaceText
-                            }
+                            leftPadding: Theme.spacingS
+                            verticalAlignment: Text.AlignVCenter
+                            text: daftarTopik.semua ? "Ringkas" : "+" + (daftarTopik.topik.length - daftarTopik.batas) + " lainnya"
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: areaBuka.containsMouse ? Theme.surfaceText : Theme.primary
 
                             MouseArea {
+                                id: areaBuka
                                 anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: inti.jalankan(["topik", "--", chip.modelData])
-                            }
-
-                            DIcon {
-                                visible: chip.bisaHapus
-                                anchors.right: parent.right
-                                anchors.rightMargin: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                name: "close"
-                                size: 14
-                                color: areaHapus.containsMouse ? Theme.error : namaTopik.color
-                            }
-
-                            MouseArea {
-                                id: areaHapus
-                                visible: chip.bisaHapus
-                                anchors.right: parent.right
-                                width: 28
-                                height: parent.height
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: inti.jalankan(["hapus-topik", "--", chip.modelData])
-                            }
-                        }
-                    }
-
-                    // Klik dua kali supaya tidak terhapus tanpa sengaja.
-                    StyledText {
-                        id: hapusSemua
-                        property bool yakin: false
-                        visible: root.info && root.info.config.topik.length > 1
-                        height: 28
-                        leftPadding: Theme.spacingS
-                        verticalAlignment: Text.AlignVCenter
-                        text: yakin ? "Klik lagi untuk hapus" : "Hapus semua"
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: yakin || areaSemua.containsMouse ? Theme.error : Theme.surfaceVariantText
-
-                        MouseArea {
-                            id: areaSemua
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (hapusSemua.yakin)
-                                    inti.jalankan(["hapus-semua-topik"]);
-                                hapusSemua.yakin = !hapusSemua.yakin;
+                                onClicked: {
+                                    daftarTopik.semua = !daftarTopik.semua;
+                                    gulirTopik.contentY = 0;
+                                }
                             }
                         }
 
-                        Timer {
-                            interval: 3000
-                            running: hapusSemua.yakin
-                            onTriggered: hapusSemua.yakin = false
+                        // Klik dua kali supaya tidak terhapus tanpa sengaja.
+                        StyledText {
+                            id: hapusSemua
+                            property bool yakin: false
+                            visible: !daftarTopik.cari && daftarTopik.topik.length > 1 && (daftarTopik.semua || daftarTopik.topik.length <= daftarTopik.batas)
+                            height: 28
+                            leftPadding: Theme.spacingS
+                            verticalAlignment: Text.AlignVCenter
+                            text: yakin ? "Klik lagi untuk hapus" : "Hapus semua"
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: yakin || areaSemua.containsMouse ? Theme.error : Theme.surfaceVariantText
+
+                            MouseArea {
+                                id: areaSemua
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (hapusSemua.yakin)
+                                        inti.jalankan(["hapus-semua-topik"]);
+                                    hapusSemua.yakin = !hapusSemua.yakin;
+                                }
+                            }
+
+                            Timer {
+                                interval: 3000
+                                running: hapusSemua.yakin
+                                onTriggered: hapusSemua.yakin = false
+                            }
                         }
                     }
                 }
@@ -492,6 +542,7 @@ PluginComponent {
                             Row {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 height: 56
+                                spacing: angka.streak ? 0 : Theme.spacingXS
 
                                 Item {
                                     visible: angka.streak
@@ -544,6 +595,15 @@ PluginComponent {
                                             }
                                         }
                                     }
+                                }
+
+                                DIcon {
+                                    visible: !angka.streak
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    name: angka.index === 1 ? "date_range" : "today"
+                                    size: Theme.fontSizeLarge
+                                    // Hijau untuk hari ini, biru untuk minggu ini; oranye tetap milik api.
+                                    color: angka.index === 1 ? "#3b82f6" : "#22a06b"
                                 }
 
                                 StyledText {
