@@ -151,6 +151,15 @@ class Ringkasan(Dasar):
         self.f.maju(86400)
         self.assertEqual(self.f.ringkasan()["streak"], 0)
 
+    def test_api_menyala_hanya_kalau_hari_ini_terhitung(self):
+        menyala = lambda: self.f.ringkasan()["streak_menyala"]
+        hari_ini = self.f.kini().date().isoformat()
+        self.assertFalse(menyala())
+        self.f.catat_manual(20, "A", hari_ini)
+        self.assertTrue(menyala())
+        self.f.maju(86400)
+        self.assertFalse(menyala())
+
 
 class Pergantian(Dasar):
     def test_januari_muncul_dan_file_tahun_baru(self):

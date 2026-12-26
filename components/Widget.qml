@@ -5,6 +5,7 @@ import qs.Modules.Plugins
 import qs.Widgets
 import "./panel"
 import "./maskot"
+import "./streak"
 import "./bersama"
 import "./setelan"
 
@@ -35,6 +36,8 @@ PluginComponent {
     // Sesi yang baru tuntas dirayakan Rano saat panel terbuka.
     property bool rayakan: false
     property var infoLama: null
+    // Api streak disulut saat hari ini baru saja terhitung.
+    property bool sulut: false
 
     // Kartu mingguan terakhir yang dibuat, untuk pratinjau di panel.
     property string kartu: ""
@@ -45,6 +48,8 @@ PluginComponent {
         kini = Date.now();
         if (info && infoLama && info.fase !== infoLama.fase)
             rayakan = infoLama.fase === "fokus" && info.fase === "istirahat";
+        if (info && infoLama && info.streak_menyala !== infoLama.streak_menyala)
+            sulut = info.streak_menyala;
         infoLama = info;
         if (info?.kartu) {
             kartu = ""; // nama filenya sama sepanjang minggu, jadi paksa muat ulang
@@ -473,28 +478,87 @@ PluginComponent {
                     width: parent.width
                     visible: !panel.halaman
 
+                    // Model tetap, supaya animasi api tidak mengulang tiap data berubah.
                     Repeater {
-                        model: !root.info ? [] : [
-                            { nama: "Hari ini", nilai: root.durasi(root.info.hari_ini) + " / " + root.durasi(root.info.config.target_harian_menit * 60) },
-                            { nama: "Minggu ini", nilai: root.durasi(root.info.minggu_ini) },
-                            { nama: "Streak", nilai: root.info.streak + " hari" }
-                        ]
+                        model: !root.info ? [] : ["Hari ini", "Minggu ini", "Streak"]
 
                         Column {
-                            required property var modelData
+                            id: angka
+                            required property string modelData
+                            required property int index
+                            readonly property bool streak: index === 2
                             width: parent.width / 3
 
-                            StyledText {
+                            Row {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: modelData.nilai
-                                font.pixelSize: Theme.fontSizeMedium
-                                font.weight: Font.Medium
-                                color: Theme.surfaceText
+                                height: 56
+
+                                Item {
+                                    visible: angka.streak
+                                    width: 56
+                                    height: 56
+
+                                    ApiStreak {
+                                        id: api
+                                        anchors.fill: parent
+                                        menyala: !!root.info?.streak_menyala
+                                        hari: root.info?.streak ?? 0
+                                        sulut: root.sulut
+                                        gerak: root.interactionActive && !Theme.reduceMotion
+                                        onSulutSelesai: root.sulut = false
+                                    }
+
+                                    // Angka di dalam api: garis emas, lalu warna tingkat, lalu putih.
+                                    Item {
+                                        id: nomor
+                                        readonly property color tepi: !api.menyala ? "#55555c" : ({
+                                                "api": "#d9360b",
+                                                "api_ungu": "#8a12d6",
+                                                "api_merah": "#a80019",
+                                                "api_pink": "#c4106a",
+                                                "api_hijau": "#007a48",
+                                                "api_diamond": "#0f6fd1"
+                                            })[api.sprite]
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        anchors.bottom: parent.bottom
+
+                                        Repeater {
+                                            // [jari-jari, warna] dari lapis paling luar ke dalam
+                                            model: [[3, api.menyala ? "#ffc56e" : "#8a8a93"], [2, nomor.tepi], [0, "white"]]
+
+                                            Repeater {
+                                                id: lapis
+                                                required property var modelData
+                                                model: modelData[0] ? 12 : 1
+
+                                                StyledText {
+                                                    required property int index
+                                                    x: -width / 2 + lapis.modelData[0] * Math.cos(index * Math.PI / 6)
+                                                    y: -height + lapis.modelData[0] * Math.sin(index * Math.PI / 6)
+                                                    text: root.info?.streak ?? 0
+                                                    font.pixelSize: text.length > 2 ? 17 : 22
+                                                    font.weight: Font.Black
+                                                    font.italic: true
+                                                    color: lapis.modelData[1]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                StyledText {
+                                    visible: !angka.streak
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: !root.info ? "" : angka.index === 1 ? root.durasi(root.info.minggu_ini) : root.durasi(root.info.hari_ini) + " / " + root.durasi(root.info.config.target_harian_menit * 60)
+                                    font.pixelSize: Theme.fontSizeMedium
+                                    font.weight: Font.Medium
+                                    color: Theme.surfaceText
+                                }
                             }
 
                             StyledText {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: modelData.nama
+                                text: angka.modelData
                                 font.pixelSize: Theme.fontSizeSmall
                                 color: Theme.surfaceVariantText
                             }

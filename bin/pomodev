@@ -469,7 +469,8 @@ class Fokus:
             "sisa": round(s["target"] - d) if s else c["fokus_menit"] * 60,
             "target": s["target"] if s else c["fokus_menit"] * 60,
             "hari_ini": hari.get(kini, 0), "minggu_ini": sum(v for k, v in hari.items() if k >= senin),
-            "total": sum(hari.values()), "streak": streak, "heatmap": kolom, "bulan": label_bulan(kolom),
+            "total": sum(hari.values()), "streak": streak, "streak_menyala": hari.get(kini, 0) >= MIN_DETIK,
+            "heatmap": kolom, "bulan": label_bulan(kolom),
             "topik_30hari": [{"nama": k, "detik": v} for k, v in sorted(topik.items(), key=lambda x: -x[1])][:4],
             "config": c, "baris_rusak": rusak,
         }

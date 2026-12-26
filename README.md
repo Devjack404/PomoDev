@@ -27,6 +27,9 @@ Type a topic and press Enter to start. When a session is completed, the break st
 | <img src="docs/gambar/jeda.webp" width="380" alt="Panel with a paused session"> | <img src="docs/gambar/istirahat.webp" width="380" alt="Panel during a break"> |
 
 ### Heatmap, goal, and streak
+
+The flame next to your streak burns once today counts, and stays grey until then. Its color changes with your streak: orange, then purple (30 days), red (60), pink (90), green (120), and diamond blue (150).
+
 The last twenty weeks in five color levels. Hover over a square to see its date and duration.
 
 <img src="docs/gambar/heatmap.webp" width="432" alt="20-week study heatmap with today's total, this week's total, and streak">

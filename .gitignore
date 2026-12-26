@@ -4,3 +4,5 @@ __pycache__/
 *.jsonl
 # Gambar asli maskot (besar); yang dipakai plugin ada di assets/sprite
 assets/rano/
+# Gambar asli api streak (besar)
+assets/api/
